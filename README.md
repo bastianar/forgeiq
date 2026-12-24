@@ -1,0 +1,93 @@
+# ForgeIQ Documentation
+
+**Package version:** 1.4.1  
+**Status:** Approved documentation and implementation-planning baseline
+
+**Transforming Manufacturing Data into Intelligent Decisions.**
+
+This README is the documentation index and project README for ForgeIQ, an AI-powered manufacturing intelligence platform for a fictional automotive manufacturer. In the target repository, all 14 Markdown documents listed below are placed directly in the repository root alongside the `frontend/` and `backend/` directories; there is no separate `docs/` directory in this layout.
+
+## Getting started
+
+Requirements: Node.js 24 (see `.nvmrc`) and npm. No database or secrets are needed at Phase 0.
+
+```bash
+# Backend
+cd backend
+npm ci
+npm run dev          # http://localhost:5000 (no endpoints until Phase 1)
+
+# Frontend (second terminal)
+cd frontend
+npm ci
+npm run dev          # http://localhost:5173
+```
+
+Checks, run inside `backend/` or `frontend/`:
+
+```bash
+npm run format:check
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+Extra checks: `npm run prisma:validate` in `backend/` (downloads Prisma engines on first run), and in `frontend/` `npx playwright install chromium` once, then `npm run test:e2e`.
+
+Optional: copy `.env.example` to `.env` in either folder to override defaults. Never commit `.env`.
+
+## Documents
+1. `README.md` — project overview, documentation index, core decisions, and reading order.
+2. `AGENTS.md` — mandatory instructions and constraints for AI coding agents.
+3. `PRD.md` — product vision, users, modules, scope, priorities, KPIs, acceptance criteria.
+4. `SYSTEM_DESIGN.md` — architecture, module boundaries, workflows, security, AI architecture.
+5. `DATABASE_SCHEMA.md` — PostgreSQL entities, relationships, constraints, indexes, seed strategy.
+6. `API_SPECIFICATION.md` — REST API contract, permissions, validation, errors.
+7. `DEVELOPMENT_RULES.md` — repository structure, conventions, implementation boundaries, AI coding rules.
+8. `UI_UX_GUIDELINES.md` — visual direction, themes, layouts, components, accessibility.
+9. `USER_FLOWS.md` — core user journeys and business workflows.
+10. `AI_INTEGRATION.md` — AI architecture, tools, grounding, security, evaluation.
+11. `TESTING_STRATEGY.md` — test layers, critical invariants, security, performance.
+12. `DEPLOYMENT_GUIDE.md` — environments, hosting, secrets, migrations, CI/CD, recovery.
+13. `SKILLS.md` — AI coding assistant skills, workflow, manufacturing domain rules, and quality/security guardrails.
+14. `IMPLEMENTATION_ROADMAP.md` — phased, dependency-aware implementation plan and acceptance gates.
+
+The package contains exactly these 14 Markdown files. When extracted for the project, keep them at the repository root as shown in `DEVELOPMENT_RULES.md`.
+
+## Important project constraints
+- The repository contains the documentation and the application code. Only Phase 0 (tooling) is implemented; no business feature exists yet.
+- Synthetic data is used for the portfolio demonstration.
+- Backend business rules and RBAC are authoritative.
+- Inventory movements use a ledger and transactional balance updates.
+- Production completion and QC release are separate. Each production order specifies an output warehouse and allocates its target quantity across confirmed line-shift schedules.
+- Goods Receipt confirmation is the procurement event that updates stock.
+- AI is read-only in v1 and uses registered backend tools; it has no direct database access.
+- The product must support Light Mode, Dark Mode, and System Preference. Dashboard, report, analytics, and AI outputs are filtered by the user's module-level read permissions.
+
+## Suggested reading order
+1. `README.md` and `AGENTS.md`
+2. `PRD.md`, `SKILLS.md`, and `IMPLEMENTATION_ROADMAP.md`
+3. Domain/technical documents relevant to the current task
+4. `TESTING_STRATEGY.md` and `DEPLOYMENT_GUIDE.md` when validating or releasing
+
+For a domain task, read the relevant primary document first, then its dependencies and `TESTING_STRATEGY.md`. The numbered list above is the complete package inventory.
+
+## Status
+Package v1.4.0 (2026-12-24) applies approved business-rule changes: per-domain master data permissions without hard delete; PO submit; `CLOSED_SHORT` and cancellation of unreceived sent POs; reservation release on production completion; separate downtime, work-order completion, and readiness verification; AI role allowlist plus permissions; no self-approval; Inventory Turnover N/A. Changed specification documents are v1.3; `DEPLOYMENT_GUIDE.md` and `DEVELOPMENT_RULES.md` remain v1.2. Package v1.4.1 adds a limited material list for `procurement.request` holders. `AGENTS.md` and `IMPLEMENTATION_ROADMAP.md` were introduced in package v1.3. Package v1.3.1 applies documentation-location, inventory, wording, and cross-reference consistency corrections; it does not change approved business rules. Review assumptions and acceptance criteria before implementation. Any future approved business-rule change must be reflected consistently across all relevant documents.
+
+## AI Coding Assistant Guidelines
+
+Read `SKILLS.md` together with the relevant product and technical documents before implementation. It defines the required engineering/domain skills and agent workflow; it does not override business requirements in the source documents.
+
+## Core product decisions
+
+- Inventory status is a dimension of `inventory_balances` per item and warehouse: `AVAILABLE`, `WORK_IN_PROGRESS`, `QC_HOLD`, `QUARANTINED`, and `REWORK`.
+- Only `AVAILABLE` stock can be reserved or issued. Status reclassification is atomic, auditable, and quantity-conserving.
+- Mixed QC outcomes use `PARTIALLY_PASSED`; completed rework moves through QC_HOLD before linked reinspection. Quality pass/defect KPIs use final batch disposition to avoid double-counting reworked units.
+- OEE Performance is explicitly expressed as a percentage, with consistent ratio multiplication.
+- Production-line shift schedules define planned production time with explicit planned exclusion intervals; each production order selects an output warehouse; production orders allocate planned quantities across schedules and production results identify the schedule where output occurred; only unplanned line-stopping downtime counts against Availability, and overlapping intervals are unioned to avoid double counting.
+- Warehouse Staff has stock-in, stock-out, and transfer rights by default, but not adjustment or generic status-reclassification rights. Department roles may submit only their own purchase requisitions; one approved requisition creates at most one PO with one supplier.
+- Reservation outstanding quantities reconcile exactly with the AVAILABLE balance reserved quantity.
+- PO completion is based on physical received quantity; rejected quantity never increases AVAILABLE stock.
+- Monetary display uses IDR and business date boundaries use Asia/Jakarta by default.

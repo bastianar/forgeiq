@@ -1,0 +1,321 @@
+# ForgeIQ — API Specification
+
+**Version:** 1.3  
+**Status:** Approved API contract baseline
+**Base URL:** `/api/v1`  
+**Protocol:** HTTPS REST JSON  
+**Backend:** Express + TypeScript + Prisma
+
+
+
+## 1. Conventions
+- JSON request and response bodies.
+- Authentication uses short-lived JWT access tokens; refresh token is a secure HttpOnly cookie.
+- Dates use ISO 8601; timestamps are UTC.
+- Quantities and money are decimal values. Avoid client-side floating-point assumptions for authoritative calculations.
+- Pagination: `page` (default 1), `limit` (default 20, maximum 100).
+- Common query parameters: `search`, `sortBy` (allowlisted), `sortOrder=asc|desc`, `status`, `startDate`, `endDate`.
+- Unknown sort fields are rejected. Monetary values are IDR in v1; date filters and `work_date` are interpreted in `Asia/Jakarta`, while timestamps are stored/returned in UTC.
+
+### Success envelope
+```json
+{
+  "success": true,
+  "message": "Resource retrieved successfully",
+  "data": {}
+}
+```
+
+### Paginated envelope
+```json
+{
+  "success": true,
+  "message": "Resources retrieved successfully",
+  "data": [],
+  "meta": {
+    "page": 1,
+    "limit": 20,
+    "totalRecords": 120,
+    "totalPages": 6
+  }
+}
+```
+
+### Error envelope
+```json
+{
+  "success": false,
+  "message": "Validation failed",
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "details": null
+  }
+}
+```
+
+## 2. Authentication
+| Method | Endpoint | Permission | Purpose |
+|---|---|---|---|
+| POST | `/auth/login` | Public, rate-limited | Authenticate |
+| POST | `/auth/refresh` | Refresh cookie | Rotate/refresh session |
+| POST | `/auth/logout` | Authenticated | Revoke refresh session |
+| GET | `/auth/me` | Authenticated | Current user, roles, permissions |
+| PATCH | `/auth/me` | Authenticated | Update allowed profile fields |
+| PATCH | `/auth/change-password` | Authenticated | Change password |
+
+Login response includes user ID, full name, email, roles, permissions, and a short-lived access token. Keep the access token in frontend memory; do not persist it in localStorage/sessionStorage. Refresh token is not returned in JSON; it is set as an HttpOnly cookie and stored hashed server-side. Set `Secure` in deployed environments, `Path=/api/v1/auth` so both refresh and logout receive the cookie, and `SameSite=Lax` for same-site deployments; use `SameSite=None; Secure` only when cross-site cookies are required. For cookie-authenticated refresh/logout, use a double-submit CSRF token (non-HttpOnly CSRF cookie scoped to `/api/v1/auth` plus matching `X-CSRF-Token` header) and validate Origin/Referer against the configured allowlist. Rotate refresh tokens on refresh and revoke the previous token. Do not reveal whether an email exists in failed login messages.
+
+## 3. Permission Catalogue
+Use granular keys:
+- `dashboard.read`
+- `production.read`, `production.create`, `production.update`, `production.plan`, `production.start`, `production.complete`, `production.cancel`, `production.manage_master`
+- `inventory.read`, `inventory.stock_in`, `inventory.stock_out`, `inventory.adjust`, `inventory.transfer`, `inventory.reclassify`, `inventory.manage_master`
+- `quality.read`, `quality.inspect`, `quality.manage`
+- `maintenance.read`, `maintenance.create`, `maintenance.manage`
+- `procurement.request`, `procurement.read`, `procurement.create`, `procurement.update`, `procurement.approve`, `procurement.receive`
+- `employees.read`, `employees.manage`
+- `reports.read`, `reports.export`
+- `analytics.read`
+- `ai.chat`
+- `users.manage`
+- `audit.read`
+
+The default role mapping is defined in `PRD.md` and must be seeded as exact permission keys. `inventory.adjust`, `inventory.reclassify`, and `inventory.manage_master` are Super Admin-only by default. `production.manage_master` defaults to Super Admin and Production Manager. QC disposition uses the QC workflow and `quality.inspect`; production output staging uses the production workflow and its production permission, not the generic inventory reclassification endpoint. Warehouse Staff receives `inventory.read`, `inventory.stock_in`, `inventory.stock_out`, and `inventory.transfer`, plus `procurement.request`, `procurement.read`, and `procurement.receive`, but not adjustment/reclassification. Department roles granted `procurement.request` can create and view only their own requisitions; Procurement Staff manages all requisitions/POs but does not confirm physical Goods Receipts; Warehouse Staff receives and confirms them. Every protected endpoint checks permission on the server.
+
+## 4. Dashboard
+| Method | Endpoint | Permission |
+|---|---|---|
+| GET | `/dashboard/summary` | `dashboard.read` (returns only authorized domain sections) |
+| GET | `/dashboard/production` | `dashboard.read` + `production.read` |
+| GET | `/dashboard/inventory` | `dashboard.read` + `inventory.read` |
+| GET | `/dashboard/quality` | `dashboard.read` + `quality.read` |
+| GET | `/dashboard/maintenance` | `dashboard.read` + `maintenance.read` |
+| GET | `/dashboard/procurement` | `dashboard.read` + `procurement.read` |
+| GET | `/dashboard/employees` | `dashboard.read` + `employees.read` |
+| GET | `/dashboard/recent-activities` | `dashboard.read` |
+
+Accept date range and authorized dimension filters where relevant. KPI definitions follow PRD and Database Schema. Production Achievement at line/shift/period level uses schedule allocation targets for that same period, not the full target of multi-shift orders. Quality pass/defect metrics must use final batch dispositions and must not sum inspection quantities across reinspection chains. Dashboard aggregation and recent activities must include only domains the current user is permitted to read; `dashboard.read` alone does not grant access to every underlying domain.
+
+## 5. Production
+| Method | Endpoint | Permission |
+|---|---|---|
+| GET | `/production/orders` | `production.read` |
+| POST | `/production/orders` | `production.create` |
+| GET | `/production/orders/:id` | `production.read` |
+| PATCH | `/production/orders/:id` | `production.update` |
+| POST | `/production/orders/:id/plan` | `production.plan` |
+| POST | `/production/orders/:id/start` | `production.start` |
+| POST | `/production/orders/:id/complete` | `production.complete` |
+| POST | `/production/orders/:id/cancel` | `production.cancel` |
+| GET | `/production/lines` | `production.read` |
+| GET | `/production/line-schedules` | `production.read` |
+| POST | `/production/line-schedules` | `production.plan` |
+| PATCH | `/production/line-schedules/:id` | `production.plan` |
+| GET | `/production/line-schedules/:id/exclusions` | `production.read` |
+| PUT | `/production/line-schedules/:id/exclusions` | `production.plan` |
+| GET | `/production/orders/:id/schedule-allocations` | `production.read` |
+| PUT | `/production/orders/:id/schedule-allocations` | `production.plan` |
+| GET | `/production/orders/:id/results` | `production.read` |
+| POST | `/production/orders/:id/results` | `production.update` |
+| GET | `/production/orders/:id/material-consumptions` | `production.read` |
+| POST | `/production/orders/:id/material-consumptions` | `production.update` |
+| GET | `/production/batches/:id` | `production.read` |
+| POST | `/production/lines` | `production.manage_master` |
+| PATCH | `/production/lines/:id` | `production.manage_master` |
+| GET | `/production/boms` | `production.read` |
+| GET | `/production/boms/:id` | `production.read` |
+| POST | `/production/boms` | `production.manage_master` |
+| PATCH | `/production/boms/:id` | `production.manage_master` |
+| POST | `/production/boms/:id/versions` | `production.manage_master` |
+
+Production order creation requires `productId`, `bomId`, `productionLineId`, `outputWarehouseId`, target quantity, planned dates, and priority. Planning validates that the output warehouse is active, validates BOM and stock, then reserves material and allocates the order across confirmed line/shift schedules. Schedule creation/update validates line, shift, work date, start/end, explicit non-overlapping exclusion intervals contained within the schedule, and overlap against every confirmed schedule on the same line (not only the same shift). A confirmed schedule may be cancelled only before production starts and after all allocations are reassigned. Order planning requires one or more schedule allocations whose planned quantities sum to the order target; each schedule allocation must respect line capacity. Starting validates order, schedule, and line readiness. Recording output creates batch/result records (each result references the allocated line-shift schedule) and posts product quantity to WORK_IN_PROGRESS in the order's `outputWarehouseId` through the production service. Consumption reduces AVAILABLE on-hand and outstanding reservation atomically. Completing an order does not bypass QC. Completion releases all outstanding reservations of the order in the same transaction; consumption is accepted only while the order is `IN_PROGRESS`. A BOM referenced by any production order cannot have its items changed; create a new version instead.
+
+## 6. Inventory
+| Method | Endpoint | Permission |
+|---|---|---|
+| GET | `/inventory/summary` | `inventory.read` |
+| GET | `/inventory/items` | `inventory.read` |
+| GET | `/inventory/materials` | `inventory.read` |
+| GET | `/inventory/products` | `inventory.read` |
+| GET | `/inventory/warehouses` | `inventory.read` |
+| GET | `/inventory/balances` | `inventory.read` |
+| GET | `/inventory/transactions` | `inventory.read` |
+| GET | `/inventory/reservations` | `inventory.read` |
+| POST | `/inventory/stock-in` | `inventory.stock_in` |
+| POST | `/inventory/stock-out` | `inventory.stock_out` |
+| POST | `/inventory/adjustments` | `inventory.adjust` |
+| POST | `/inventory/transfers` | `inventory.transfer` |
+| POST | `/inventory/reclassifications` | `inventory.reclassify` |
+| POST | `/inventory/materials` | `inventory.manage_master` |
+| PATCH | `/inventory/materials/:id` | `inventory.manage_master` |
+| POST | `/inventory/products` | `production.manage_master` |
+| PATCH | `/inventory/products/:id` | `production.manage_master` |
+| POST | `/inventory/warehouses` | `inventory.manage_master` |
+| PATCH | `/inventory/warehouses/:id` | `inventory.manage_master` |
+
+Master data has no hard-delete endpoint; deactivate with `isActive: false` through PATCH. Creating a material (`itemType` `RAW_MATERIAL` or `COMPONENT`) or product also creates its `inventory_items` row in the same transaction.
+
+Balances are keyed by inventory item, warehouse, and status: `AVAILABLE`, `WORK_IN_PROGRESS`, `QC_HOLD`, `QUARANTINED`, or `REWORK`. `GET /inventory/balances` supports filters `warehouseId`, `itemId`, and `status`. Each balance response includes `quantityOnHand`, `quantityReserved`, and `quantityAvailable`; `quantityAvailable` is nonzero only for `AVAILABLE` and equals on-hand minus reserved. Only `AVAILABLE` stock can be reserved or issued.
+
+Generic manual stock-in is restricted to `AVAILABLE`; accepted supplier receipts use the Goods Receipt confirmation workflow and production output is posted to `WORK_IN_PROGRESS` only through the production workflow. Stock-out and production consumption must specify/resolve `AVAILABLE`. A status reclassification endpoint `POST /inventory/reclassifications` (permission `inventory.reclassify`, Super Admin-only by default) accepts item, warehouse, quantity, `fromStatus`, `toStatus`, reason, reference type/ID, and idempotency key. It moves quantity between status buckets in one warehouse without changing total physical on-hand. `AVAILABLE` reserved units cannot be moved; reclassification/transfer may use only on-hand minus reserved quantity. QC and production workflows perform their own narrowly scoped, audited status transitions under `quality.inspect` and the relevant production permission; they do not call the generic endpoint as the end user. Warehouse transfer preserves status and creates paired ledger entries: source TRANSFER_OUT and destination TRANSFER_IN with matching item, quantity, status, and transfer group.
+
+All stock-changing operations require validation, idempotency protection where retry is possible, and a DB transaction updating ledger and all affected balances. Reject negative stock, over-reservation, and reclassification/transfer beyond the source balance. Status reclassification is not counted as net stock-in or stock-out.
+
+## 7. Quality Control
+| Method | Endpoint | Permission |
+|---|---|---|
+| GET | `/quality/inspections` | `quality.read` |
+| GET | `/quality/inspections/:id` | `quality.read` |
+| POST | `/quality/inspections` | `quality.inspect` |
+| PATCH | `/quality/inspections/:id` | `quality.inspect` |
+| POST | `/quality/inspections/:id/submit` | `quality.inspect` |
+| POST | `/quality/inspections/:id/complete-rework` | `quality.inspect` |
+| GET | `/quality/defect-categories` | `quality.read` |
+| GET | `/quality/defects` | `quality.read` |
+| GET | `/quality/corrective-actions` | `quality.read` |
+| POST | `/quality/corrective-actions` | `quality.manage` |
+| PATCH | `/quality/corrective-actions/:id` | `quality.manage` |
+| POST | `/quality/defect-categories` | `quality.manage` |
+| PATCH | `/quality/defect-categories/:id` | `quality.manage` |
+
+Inspection submission validates inspected = passed + failed + rework. `POST /quality/inspections/:id/complete-rework` accepts a quantity and idempotency key, verifies that the quantity remains in REWORK for that originating inspection, and atomically reclassifies it to QC_HOLD. A subsequent reinspection is a new inspection with `source_inventory_status=QC_HOLD` and `reinspection_of_id` pointing to the originating inspection. The submitted overall status is derived: `PASSED` if all inspected units pass, `FAILED` if all fail, `REWORK_REQUIRED` if all require rework, or `PARTIALLY_PASSED` for mixed outcomes. QC disposition reclassifies only the inspected quantity from `WORK_IN_PROGRESS`/`QC_HOLD` into `AVAILABLE`, `QUARANTINED`, or `REWORK` in one idempotent transaction. Uninspected remainder stays `WORK_IN_PROGRESS`; rework must move to `QC_HOLD` and be reinspected.
+
+## 8. Maintenance
+| Method | Endpoint | Permission |
+|---|---|---|
+| GET | `/maintenance/machines` | `maintenance.read` |
+| GET | `/maintenance/machines/:id` | `maintenance.read` |
+| GET | `/maintenance/work-orders` | `maintenance.read` |
+| POST | `/maintenance/work-orders` | `maintenance.create` |
+| PATCH | `/maintenance/work-orders/:id` | `maintenance.manage` |
+| POST | `/maintenance/work-orders/:id/start` | `maintenance.manage` |
+| POST | `/maintenance/work-orders/:id/complete` | `maintenance.manage` |
+| GET | `/maintenance/downtime` | `maintenance.read` |
+| POST | `/maintenance/downtime` | `maintenance.manage` |
+| POST | `/maintenance/machines` | `maintenance.manage` |
+| PATCH | `/maintenance/machines/:id` | `maintenance.manage` (master fields only, not `status`) |
+| POST | `/maintenance/machines/:id/verify-readiness` | `maintenance.manage` |
+
+Recording downtime, completing a work order, and verifying readiness are separate actions.
+
+- `POST /maintenance/downtime` accepts machine, optional work order, `startTime`, `downtimeType`, `isLineStopping`, `reason`, and `machineStatus` (`MAINTENANCE` or `BREAKDOWN`). It does not accept `endTime`.
+- Completing a work order does not end downtime or return the machine to service.
+- `verify-readiness` accepts `result` (`PASSED` or `FAILED`), `resultingStatus` (`OPERATIONAL` or `IDLE`, required when passed), and `notes`. It is rejected while the machine has an `IN_PROGRESS` work order, or an open downtime whose linked work order is not `COMPLETED` or `CANCELLED`. `PASSED` ends all open downtime of the machine at the verification time and sets the machine status. `FAILED` is recorded and leaves downtime and status unchanged.
+
+Machine state and downtime must remain consistent with these actions. Work-order transitions are OPEN→APPROVED/CANCELLED, APPROVED→IN_PROGRESS/CANCELLED, and IN_PROGRESS→COMPLETED; terminal states cannot be reopened through ordinary API actions.
+
+## 9. Procurement
+| Method | Endpoint | Permission |
+|---|---|---|
+| GET | `/procurement/suppliers` | `procurement.read` |
+| GET | `/procurement/suppliers/:id` | `procurement.read` |
+| GET | `/procurement/material-options` | `procurement.request` (active materials; returns only `id`, `materialCode`, `name`, `unit`; paginated, searchable) |
+| POST | `/procurement/suppliers` | `procurement.create` |
+| PATCH | `/procurement/suppliers/:id` | `procurement.update` |
+| GET | `/procurement/requisitions` | `procurement.read` (all) or `procurement.request` (own only) |
+| GET | `/procurement/requisitions/:id` | `procurement.read` (all) or `procurement.request` (owner only) |
+| POST | `/procurement/requisitions` | `procurement.request` (own requisition; `requestedBy` and department are derived from the authenticated user's active employee record, not trusted from the client) |
+| PATCH | `/procurement/requisitions/:id` | `procurement.request` (owner DRAFT only) or `procurement.update` (Procurement Staff) |
+| POST | `/procurement/requisitions/:id/submit` | `procurement.request` (owner DRAFT only) or `procurement.update` (Procurement Staff) |
+| POST | `/procurement/requisitions/:id/approve` | `procurement.approve` |
+| POST | `/procurement/requisitions/:id/reject` | `procurement.approve` |
+| POST | `/procurement/requisitions/:id/cancel` | `procurement.request` (owner DRAFT only) or `procurement.update` (Procurement Staff) |
+| GET | `/procurement/purchase-orders` | `procurement.read` |
+| GET | `/procurement/purchase-orders/:id` | `procurement.read` |
+| POST | `/procurement/purchase-orders` | `procurement.create` |
+| PATCH | `/procurement/purchase-orders/:id` | `procurement.update` |
+| POST | `/procurement/purchase-orders/:id/approve` | `procurement.approve` |
+| POST | `/procurement/purchase-orders/:id/send` | `procurement.update` |
+| POST | `/procurement/purchase-orders/:id/cancel` | `procurement.update` |
+| POST | `/procurement/purchase-orders/:id/submit` | `procurement.update` |
+| POST | `/procurement/purchase-orders/:id/close-short` | `procurement.approve` (not the PO creator) |
+| GET | `/procurement/goods-receipts` | `procurement.read` |
+| GET | `/procurement/goods-receipts/:id` | `procurement.read` |
+| POST | `/procurement/goods-receipts` | `procurement.receive` |
+| POST | `/procurement/goods-receipts/:id/confirm` | `procurement.receive` |
+| POST | `/procurement/goods-receipts/:id/cancel` | `procurement.receive` |
+
+PO creation requires an APPROVED requisition that has no existing PO; v1 creates one PO per requisition and PO lines must match the requisition items/quantities. Receipt creation/confirmation is allowed only for SENT or PARTIALLY_RECEIVED POs and validates PO item quantities, accepted/rejected quantities, and duplicate submission. A user with `procurement.request` must be linked to an active employee; requisition requester and department are derived server-side from that account. The requester can view/edit/submit/cancel only their own DRAFT requisition; Procurement Staff can view/manage all requisitions. The requester/creator of a requisition or PO cannot approve their own record; approval actions enforce maker-checker separation with no role exception. `submit` moves a `DRAFT` PO to `PENDING_APPROVAL`; only `DRAFT` POs can be edited. `close-short` requires a reason, a `PARTIALLY_RECEIVED` PO, an actor other than the PO creator, and no `DRAFT` goods receipt; it sets `CLOSED_SHORT` without changing received quantities or stock. Cancelling a `SENT` PO requires a reason, zero physical receipt, and no `DRAFT` goods receipt. Both are terminal, and remaining demand requires a new requisition. These actions and receipt confirmation must lock the PO so they cannot race. `received_quantity` on a PO item tracks cumulative physical receipt; `accepted_quantity` and `rejected_quantity` are tracked separately and must sum to received quantity. Only accepted quantity increases the `AVAILABLE` inventory balance; rejected quantity is retained in receipt records but not usable stock. All totals and stock updates are atomic. A PO does not increase stock by itself. PO status is derived from cumulative physical received quantities across all PO lines: SENT before any receipt, PARTIALLY_RECEIVED when at least one unit is received but at least one line remains short, and COMPLETED when every line reaches ordered quantity. Rejected physical quantity counts toward received quantity for PO completion but never enters AVAILABLE stock. A confirmed receipt is immutable; corrections use compensating records. Procurement Staff cannot confirm physical receipt unless separately granted `procurement.receive`.
+
+## 10. Employees and Shifts
+CRUD endpoints:
+- `/employees`
+- `/departments`
+- `/shifts`
+- `/employee-shift-assignments`
+
+Reads require `employees.read`; create/update/deactivate and assignment changes require `employees.manage`. Employees, departments, and shifts are never hard-deleted; shift assignments may be removed, with an audit record. Validate department and employee references and prevent overlapping/conflicting assignments under the v1 one-shift-per-day rule.
+
+## 11. Reports and Analytics
+GET endpoints:
+- `/reports/production`
+- `/reports/inventory`
+- `/reports/quality`
+- `/reports/maintenance`
+- `/reports/procurement`
+- `/analytics/oee`
+- `/analytics/production-trends`
+- `/analytics/defect-analysis`
+- `/analytics/inventory-turnover`
+
+Report reads require `reports.read` plus read permission for each underlying domain included; exports require `reports.export` plus the same domain access. Analytics endpoints require `analytics.read` plus read permission for the underlying domains. Return period, filters, units, currency (IDR), business timezone (`Asia/Jakarta`), and KPI metadata. OEE is final only when the included output has final QC disposition; otherwise return a provisional flag or N/A with explanation. Return N/A or an explicit unavailable state when data is insufficient. In v1, inventory turnover returns `value: null`, `status: "NOT_AVAILABLE"`, and a `reason` stating that the costing method and data are not yet defined. Export is `GET /reports/:reportType/export` and is permission-checked independently.
+
+## 12. AI Assistant
+| Method | Endpoint | Permission |
+|---|---|---|
+| GET | `/ai/conversations` | `ai.chat` |
+| POST | `/ai/conversations` | `ai.chat` |
+| GET | `/ai/conversations/:id` | `ai.chat` |
+| POST | `/ai/conversations/:id/messages` | `ai.chat` |
+| DELETE | `/ai/conversations/:id` | `ai.chat` |
+
+Conversation access is owner-scoped. AI tools are internal backend functions, not public endpoints. Tools must validate input, the role tool allowlist, and user permission. AI is read-only in v1; no arbitrary SQL or operational write actions.
+
+## 13. Notifications and Audit
+- GET `/notifications` — authenticated owner only.
+- GET `/notifications/unread-count` — authenticated owner only.
+- PATCH `/notifications/:id/read` — authenticated owner only.
+- POST `/notifications/read-all` — authenticated owner only.
+- GET `/audit-logs` — `audit.read`.
+- GET `/audit-logs/:id` — `audit.read`.
+
+Notifications are user-scoped; a user cannot read or update another user's notifications. Audit reads require `audit.read`.
+
+## 14. User and Role Administration
+- GET `/users` — `users.manage`.
+- POST `/users` — `users.manage`.
+- GET `/users/:id` — `users.manage`.
+- PATCH `/users/:id` — `users.manage`.
+- GET `/roles` — `users.manage`.
+- PATCH `/roles/:id/permissions` — `users.manage`; only documented permission keys may be assigned.
+
+Users cannot grant permissions they do not hold; changes to roles/permissions are audited.
+
+## 15. Health Check
+- GET `/api/v1/health` — public liveness/readiness endpoint; returns only safe application and dependency status, never credentials or internal diagnostics.
+
+## 16. Validation and Error Codes
+Common codes:
+`VALIDATION_ERROR`, `UNAUTHORIZED`, `INVALID_CREDENTIALS`, `FORBIDDEN`, `RESOURCE_NOT_FOUND`, `INSUFFICIENT_STOCK`, `DUPLICATE_RESOURCE`, `INVALID_STATUS_TRANSITION`, `PRODUCTION_ORDER_CONFLICT`, `PURCHASE_ORDER_LIMIT_EXCEEDED`, `QUALITY_QUANTITY_MISMATCH`, `INVENTORY_STATUS_CONFLICT`, `IDEMPOTENCY_CONFLICT`, `RATE_LIMIT_EXCEEDED`, `INTERNAL_SERVER_ERROR`, `AI_SERVICE_UNAVAILABLE`.
+
+Validate path params, query params, and bodies using Zod. Business rules are validated in services. Never trust client-calculated balances, totals, permissions, or KPI values.
+
+## 17. HTTP Status Codes
+- 200 success.
+- 201 resource created.
+- 204 successful operation with no body.
+- 400 malformed/invalid request.
+- 401 missing/invalid authentication.
+- 403 authenticated but forbidden.
+- 404 resource not found.
+- 409 business conflict or duplicate.
+- 422 business validation failure.
+- 429 rate limited.
+- 500 unexpected internal failure.
+- 503 dependent service unavailable.
+
+## 18. Security and Reliability
+HTTPS, secure cookies, double-submit CSRF protection for cookie-authenticated endpoints, password hashing, RBAC, Zod validation, CORS allowlist, rate limiting, parameterized Prisma queries, secret management, AI prompt-injection defenses, owner-scoped conversations, idempotency for retryable stock/receipt operations, and DB transactions for critical workflows. Expose `GET /api/v1/health` as a documented public readiness endpoint; it must not expose secrets or internal diagnostics.
+
+## 19. API Documentation and Acceptance
+Publish OpenAPI/Swagger documentation for the implemented contract. Acceptance requires consistent envelopes, permission enforcement, pagination, validation, documented state transitions, safe status-specific stock operations, status reclassification, QC disposition, receipt idempotency, and AI read-only enforcement.
