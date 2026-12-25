@@ -9,13 +9,13 @@ This README is the documentation index and project README for ForgeIQ, an AI-pow
 
 ## Getting started
 
-Requirements: Node.js 24 (see `.nvmrc`) and npm. No database or secrets are needed at Phase 0.
+Requirements: Node.js 24 (see `.nvmrc`) and npm. No database or secrets are needed yet.
 
 ```bash
 # Backend
 cd backend
 npm ci
-npm run dev          # http://localhost:5000 (no endpoints until Phase 1)
+npm run dev          # http://localhost:5000 (health check: /api/v1/health)
 
 # Frontend (second terminal)
 cd frontend
@@ -56,7 +56,7 @@ Optional: copy `.env.example` to `.env` in either folder to override defaults. N
 The package contains exactly these 14 Markdown files. When extracted for the project, keep them at the repository root as shown in `DEVELOPMENT_RULES.md`.
 
 ## Important project constraints
-- The repository contains the documentation and the application code. Only Phase 0 (tooling) is implemented; no business feature exists yet.
+- The repository contains the documentation and the application code. Phases 0 (tooling) and 1 (application shell, health endpoint, shared API conventions) are implemented; no business feature exists yet.
 - Synthetic data is used for the portfolio demonstration.
 - Backend business rules and RBAC are authoritative.
 - Inventory movements use a ledger and transactional balance updates.

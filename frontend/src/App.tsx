@@ -1,10 +1,16 @@
-export function App() {
+import { QueryClientProvider } from '@tanstack/react-query';
+import { useState } from 'react';
+import { RouterProvider, type createBrowserRouter } from 'react-router';
+import { ThemeSync } from '@/components/layout/theme-sync';
+import { createQueryClient } from '@/lib/query-client';
+
+export function App({ router }: { router: ReturnType<typeof createBrowserRouter> }) {
+  const [queryClient] = useState(createQueryClient);
+
   return (
-    <main className="mx-auto max-w-2xl p-8">
-      <h1 className="text-3xl font-semibold">ForgeIQ</h1>
-      <p className="mt-2 text-slate-600">
-        Transforming Manufacturing Data into Intelligent Decisions.
-      </p>
-    </main>
+    <QueryClientProvider client={queryClient}>
+      <ThemeSync />
+      <RouterProvider router={router} />
+    </QueryClientProvider>
   );
 }
