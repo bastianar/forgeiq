@@ -1,6 +1,6 @@
 # ForgeIQ Documentation
 
-**Package version:** 1.4.1  
+**Package version:** 1.4.2  
 **Status:** Approved documentation and implementation-planning baseline
 
 **Transforming Manufacturing Data into Intelligent Decisions.**

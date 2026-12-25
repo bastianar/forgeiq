@@ -41,6 +41,8 @@
 ### `users`
 `id UUID PK`, `employee_id UUID NULL UNIQUE FK employees`, `full_name`, `email UNIQUE`, `password_hash`, `is_active BOOLEAN`, `last_login_at NULL`, `created_at`, `updated_at`.
 
+Delivery note: `employee_id` is created in Phase 2 without the foreign key; the constraint is added with the `employees` table in Phase 3.
+
 ### `roles`
 `id UUID PK`, `name UNIQUE`, `description`, `created_at`.
 
