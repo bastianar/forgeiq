@@ -1,5 +1,5 @@
 import axios, { type AxiosRequestConfig } from 'axios';
-import type { ErrorEnvelope, SuccessEnvelope } from '@/types/api';
+import type { ErrorEnvelope, PaginatedEnvelope, SuccessEnvelope } from '@/types/api';
 
 /** A failed API call, normalized so the UI never inspects Axios internals. */
 export class ApiError extends Error {
@@ -26,6 +26,7 @@ function isErrorEnvelope(value: unknown): value is ErrorEnvelope {
 }
 
 export function toApiError(error: unknown): ApiError {
+  if (error instanceof ApiError) return error;
   if (!axios.isAxiosError(error)) return new ApiError('Unexpected error', 'UNKNOWN_ERROR');
   const { response } = error;
   if (!response) return new ApiError('Unable to reach the server', 'NETWORK_ERROR');
@@ -39,14 +40,23 @@ export function toApiError(error: unknown): ApiError {
 export const http = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL ?? '/api/v1',
   timeout: 15_000,
+  // Needed for the refresh and CSRF cookies when the API is on another origin.
+  withCredentials: true,
 });
 
-/** Performs a request and unwraps the success envelope. */
-export async function apiRequest<T>(config: AxiosRequestConfig): Promise<T> {
+async function send<B>(config: AxiosRequestConfig): Promise<B> {
   try {
-    const response = await http.request<SuccessEnvelope<T>>(config);
-    return response.data.data;
+    return (await http.request<B>(config)).data;
   } catch (error) {
     throw toApiError(error);
   }
+}
+
+/** Performs a request and unwraps the success envelope. */
+export async function apiRequest<T>(config: AxiosRequestConfig): Promise<T> {
+  return (await send<SuccessEnvelope<T>>(config)).data;
+}
+
+export function apiPage<T>(config: AxiosRequestConfig): Promise<PaginatedEnvelope<T>> {
+  return send<PaginatedEnvelope<T>>(config);
 }

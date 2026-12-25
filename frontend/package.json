@@ -18,14 +18,17 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@hookform/resolvers": "^7.0.29",
     "@tanstack/react-query": "^5.108.9",
     "axios": "^1.23.0",
     "clsx": "^2.1.1",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-hook-form": "^7.94.0",
     "react-router": "^8.5.5",
     "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7",
     "zustand": "^5.1.1"
   },
   "devDependencies": {

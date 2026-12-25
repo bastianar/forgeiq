@@ -1,5 +1,10 @@
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach } from 'vitest';
+import { resetSessionCache } from '@/features/auth/services/session';
+import { http } from '@/services/api-client';
+import { initialAuthState, useAuthStore } from '@/stores/auth-store';
+
+const defaultAdapter = http.defaults.adapter;
 
 /** Controls the fake OS colour scheme used by tests. */
 export const colorScheme = {
@@ -38,4 +43,7 @@ afterEach(() => {
   colorScheme.listeners.clear();
   window.localStorage.clear();
   document.documentElement.classList.remove('dark');
+  http.defaults.adapter = defaultAdapter;
+  resetSessionCache();
+  useAuthStore.setState(initialAuthState);
 });
