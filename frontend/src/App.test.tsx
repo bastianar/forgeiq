@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from '@/App';
 import { routes } from '@/routes/routes';
 import { useThemeStore } from '@/stores/theme-store';
+import { fakeApi } from '@/test-api';
 import { colorScheme } from '@/test-setup';
 
 function renderAt(path: string) {
@@ -12,7 +13,10 @@ function renderAt(path: string) {
 
 const isDark = () => document.documentElement.classList.contains('dark');
 
-beforeEach(() => useThemeStore.setState({ preference: 'system' }));
+beforeEach(() => {
+  fakeApi();
+  useThemeStore.setState({ preference: 'system' });
+});
 
 describe('navigation', () => {
   it('moves between pages and updates the breadcrumb', async () => {

@@ -1,6 +1,6 @@
 # ForgeIQ — API Specification
 
-**Version:** 1.3  
+**Version:** 1.4  
 **Status:** Approved API contract baseline
 **Base URL:** `/api/v1`  
 **Protocol:** HTTPS REST JSON  
@@ -57,13 +57,14 @@
 | Method | Endpoint | Permission | Purpose |
 |---|---|---|---|
 | POST | `/auth/login` | Public, rate-limited | Authenticate |
+| GET | `/auth/csrf` | Public | Return the CSRF token and set the CSRF cookie |
 | POST | `/auth/refresh` | Refresh cookie | Rotate/refresh session |
 | POST | `/auth/logout` | Authenticated | Revoke refresh session |
 | GET | `/auth/me` | Authenticated | Current user, roles, permissions |
 | PATCH | `/auth/me` | Authenticated | Update allowed profile fields |
 | PATCH | `/auth/change-password` | Authenticated | Change password |
 
-Login response includes user ID, full name, email, roles, permissions, and a short-lived access token. Keep the access token in frontend memory; do not persist it in localStorage/sessionStorage. Refresh token is not returned in JSON; it is set as an HttpOnly cookie and stored hashed server-side. Set `Secure` in deployed environments, `Path=/api/v1/auth` so both refresh and logout receive the cookie, and `SameSite=Lax` for same-site deployments; use `SameSite=None; Secure` only when cross-site cookies are required. For cookie-authenticated refresh/logout, use a double-submit CSRF token (non-HttpOnly CSRF cookie scoped to `/api/v1/auth` plus matching `X-CSRF-Token` header) and validate Origin/Referer against the configured allowlist. Rotate refresh tokens on refresh and revoke the previous token. Do not reveal whether an email exists in failed login messages.
+Login response includes user ID, full name, email, roles, permissions, and a short-lived access token. Keep the access token in frontend memory; do not persist it in localStorage/sessionStorage. Refresh token is not returned in JSON; it is set as an HttpOnly cookie and stored hashed server-side. Set `Secure` in deployed environments, `Path=/api/v1/auth` so both refresh and logout receive the cookie, and `SameSite=Lax` for same-site deployments; use `SameSite=None; Secure` only when cross-site cookies are required. For cookie-authenticated refresh/logout, use a double-submit CSRF token (non-HttpOnly CSRF cookie scoped to `/api/v1/auth` plus matching `X-CSRF-Token` header) and validate Origin/Referer against the configured allowlist. Because the application pages cannot read a cookie scoped to `/api/v1/auth`, the client obtains the value from `GET /auth/csrf` (response `data.csrfToken`), keeps it in memory, and sends it in the header; the CORS allowlist prevents other origins from reading that response. Rotate refresh tokens on refresh and revoke the previous token. Do not reveal whether an email exists in failed login messages.
 
 ## 3. Permission Catalogue
 Use granular keys:

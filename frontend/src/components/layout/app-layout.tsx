@@ -1,12 +1,15 @@
-import { Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
+import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Outlet, useNavigation } from 'react-router';
 import { Breadcrumbs } from '@/components/layout/breadcrumbs';
-import { NAVIGATION } from '@/components/layout/navigation';
+import { visibleNavigation } from '@/components/layout/navigation';
 import { SidebarNav } from '@/components/layout/sidebar-nav';
 import { ThemeSelector } from '@/components/layout/theme-selector';
 import { Button } from '@/components/ui/button';
+import { FormError } from '@/components/feedback/form-message';
+import { logout } from '@/features/auth/services/session';
 import { cn } from '@/lib/utils';
+import { useCurrentUser } from '@/stores/auth-store';
 
 function Brand({ collapsed = false }: { collapsed?: boolean }) {
   return (
@@ -21,6 +24,18 @@ export function AppLayout() {
   const drawer = useRef<HTMLDialogElement>(null);
   const loading = useNavigation().state === 'loading';
   const closeDrawer = () => drawer.current?.close();
+  const user = useCurrentUser();
+  const sections = visibleNavigation(user?.permissions ?? []);
+  const [logoutError, setLogoutError] = useState<unknown>(null);
+
+  async function signOut() {
+    setLogoutError(null);
+    try {
+      await logout();
+    } catch (error) {
+      setLogoutError(error);
+    }
+  }
 
   return (
     <div className="flex min-h-screen">
@@ -40,7 +55,7 @@ export function AppLayout() {
         <div className="pt-2">
           <Brand collapsed={collapsed} />
         </div>
-        <SidebarNav sections={NAVIGATION} collapsed={collapsed} />
+        <SidebarNav sections={sections} collapsed={collapsed} />
         <Button
           variant="ghost"
           size="icon"
@@ -64,7 +79,7 @@ export function AppLayout() {
             <X aria-hidden="true" />
           </Button>
         </div>
-        <SidebarNav sections={NAVIGATION} onNavigate={closeDrawer} />
+        <SidebarNav sections={sections} onNavigate={closeDrawer} />
       </dialog>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -79,12 +94,23 @@ export function AppLayout() {
             <Menu aria-hidden="true" />
           </Button>
           <Breadcrumbs />
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-3">
             <ThemeSelector />
+            <span className="hidden text-sm font-medium md:inline">{user?.fullName}</span>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Sign out"
+              onClick={() => void signOut()}
+            >
+              <LogOut aria-hidden="true" className="size-5" />
+            </Button>
           </div>
         </header>
         <main id="content" tabIndex={-1} aria-busy={loading} className="flex-1 p-4 lg:p-8">
-          <Outlet />
+          <FormError error={logoutError} />
+          {/* Remounts the page if the account changes, discarding its form state. */}
+          <Outlet key={user?.id} />
         </main>
       </div>
     </div>

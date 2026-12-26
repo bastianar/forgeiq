@@ -3,37 +3,96 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, develop]
 
 permissions:
   contents: read
 
+# Throwaway values for the disposable CI database only.
+env:
+  DATABASE_URL: postgresql://forgeiq:forgeiq@localhost:5432/forgeiq_test
+  TEST_DATABASE_URL: postgresql://forgeiq:forgeiq@localhost:5432/forgeiq_test
+  JWT_ACCESS_SECRET: ci-only-access-secret-not-used-anywhere-else
+  JWT_REFRESH_SECRET: ci-only-refresh-secret-not-used-anywhere-else
+  SEED_ADMIN_EMAIL: admin@example.com
+  SEED_ADMIN_PASSWORD: ci-only-admin-password
+
 jobs:
-  check:
+  backend:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        project: [backend, frontend]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: forgeiq
+          POSTGRES_PASSWORD: forgeiq
+          POSTGRES_DB: forgeiq_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
-        working-directory: ${{ matrix.project }}
+        working-directory: backend
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: ${{ matrix.project }}/package-lock.json
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run prisma:validate
+      - run: npm run db:deploy
+      - name: Migrations must match the Prisma schema
+        run: npm run db:check-drift
+      - run: npm run db:seed
+      - run: npm test
+      - run: npm run build
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - if: matrix.project == 'backend'
-        run: npm run prisma:validate
-      - if: matrix.project == 'frontend'
-        run: npx playwright install --with-deps chromium
-      - if: matrix.project == 'frontend'
-        run: npm run test:e2e
+
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: forgeiq
+          POSTGRES_PASSWORD: forgeiq
+          POSTGRES_DB: forgeiq_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - run: npm ci && npm run db:deploy && npm run db:seed
+        working-directory: backend
+      - run: npm ci && npx playwright install --with-deps chromium && npm run test:e2e
+        working-directory: frontend

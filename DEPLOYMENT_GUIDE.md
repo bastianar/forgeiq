@@ -57,6 +57,7 @@ Railway or Render configuration (adjust to actual scripts):
 - Build command: project-defined production build.
 - Start command: project-defined production start.
 - Configure port binding using the host-provided `PORT` where required.
+- Set `TRUST_PROXY` to the number of reverse proxies in front of the API (usually `1` on Railway or Render). Left at `0`, all clients share the proxy address for rate limiting and audit records. Verify the recorded client IP after deployment.
 
 Provide `GET /api/v1/health` for health checks. It should report application readiness and safe dependency status without exposing credentials, connection strings, or internal diagnostics.
 
@@ -103,7 +104,7 @@ Seeds must be repeatable, relationally valid, and safe. Never run a destructive 
 - Do not use wildcard origins with credentialed requests in production.
 - Configure credential support only when needed for refresh cookies.
 - Use Secure and HttpOnly cookie attributes; choose SameSite and domain settings consistent with deployment topology.
-- Apply double-submit CSRF protection for cookie-authenticated refresh/logout: non-HttpOnly CSRF cookie plus matching `X-CSRF-Token` header, and validate Origin/Referer against the allowlist.
+- Apply double-submit CSRF protection for cookie-authenticated refresh/logout: non-HttpOnly CSRF cookie plus matching `X-CSRF-Token` header (value obtained from `GET /api/v1/auth/csrf`), and validate Origin/Referer against the allowlist.
 - Enforce HTTPS for browser/API and secure database connections where supported.
 - Restrict methods and headers to those required.
 

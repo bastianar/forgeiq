@@ -1,6 +1,6 @@
 # ForgeIQ — System Design
 
-**Version:** 1.3  
+**Version:** 1.4  
 **Status:** Approved architecture baseline
 **Architecture:** Modular Monolith
 
@@ -96,7 +96,7 @@ OEE is calculated at production-line/shift level from confirmed `production_line
 - Frontend menu visibility is a usability feature, not an authorization boundary. v1 uses module-level permissions and owner-scoped AI conversations; dashboard, report, analytics, and AI aggregations must be filtered to domains the user may read.
 - Apply rate limits to login, refresh, and AI endpoints. Keep access tokens in frontend memory, not persistent browser storage; rotate refresh tokens and persist only their hashes.
 - Refresh cookie must be `HttpOnly`, `Secure` in deployed environments, scoped to `Path=/api/v1/auth`, and use `SameSite=Lax` for same-site deployment or `SameSite=None; Secure` only when cross-site cookies are required.
-- Cookie-authenticated refresh/logout operations must validate a double-submit CSRF token (non-HttpOnly CSRF cookie plus matching request header) and validate the request Origin/Referer against the configured allowlist. Access-token authenticated API requests must not rely on ambient cookies.
+- Cookie-authenticated refresh/logout operations must validate a double-submit CSRF token (non-HttpOnly CSRF cookie plus matching request header) and validate the request Origin/Referer against the configured allowlist. The client reads the CSRF value from `GET /api/v1/auth/csrf`, not from `document.cookie`. Access-token authenticated API requests must not rely on ambient cookies.
 
 ## 9. AI Architecture
 Flow: user question → authenticate → authorize `ai.chat` → load owned conversation → classify intent → select registered tool(s) → check role tool allowlist → validate tool input and permissions → query through domain services → provide bounded data to model → validate response → store message and source metadata → return answer.

@@ -4,11 +4,13 @@ import { pino } from 'pino';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { createApp } from '../src/app.js';
 import { errorHandler } from '../src/middleware/error-handler.js';
 import { requestLogger } from '../src/middleware/request-logger.js';
 import { validate, validatedInput } from '../src/middleware/validate.js';
 import { createLogger } from '../src/shared/utils/logger.js';
+import { createApp } from '../src/app.js';
+import { createDatabase } from '../src/shared/db/prisma.js';
+import { db, env, newApp } from './helpers/app.js';
 
 function appWith(...handlers: RequestHandler[]): Express {
   const app = express();
@@ -20,22 +22,34 @@ function appWith(...handlers: RequestHandler[]): Express {
 
 describe('GET /api/v1/health', () => {
   it('returns the success envelope with safe status only', async () => {
-    const response = await request(createApp()).get('/api/v1/health');
+    const response = await request(newApp()).get('/api/v1/health');
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({
       success: true,
       message: 'Service is healthy',
-      data: { status: 'ok', dependencies: { database: 'not_configured' } },
+      data: { status: 'ok', dependencies: { database: 'up' } },
     });
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.headers['x-request-id']).toBeDefined();
   });
 });
 
+describe('health with an unreachable database', () => {
+  it('returns 503 without connection details', async () => {
+    const broken = createDatabase('postgresql://nobody:hunter2@127.0.0.1:1/forgeiq_test');
+    const response = await request(createApp({ env, db: broken })).get('/api/v1/health');
+
+    expect(response.status).toBe(503);
+    expect(response.body.data).toEqual({ status: 'degraded', dependencies: { database: 'down' } });
+    expect(JSON.stringify(response.body)).not.toContain('hunter2');
+    await broken.$disconnect();
+  });
+});
+
 describe('errors', () => {
   it('returns the error envelope for unknown routes', async () => {
-    const response = await request(createApp()).get('/does-not-exist');
+    const response = await request(newApp()).get('/does-not-exist');
 
     expect(response.status).toBe(404);
     expect(response.body).toEqual({
@@ -47,7 +61,7 @@ describe('errors', () => {
   });
 
   it('rejects malformed JSON with 400', async () => {
-    const response = await request(createApp())
+    const response = await request(newApp())
       .post('/api/v1/health')
       .set('Content-Type', 'application/json')
       .send('{"broken":');
@@ -107,7 +121,7 @@ describe('request logging', () => {
       },
     });
 
-    await request(createApp(pino(sink)))
+    await request(createApp({ env, db, logger: pino(sink) }))
       .get('/api/v1/health?token=secret-query')
       .set('Authorization', 'Bearer secret-header');
 

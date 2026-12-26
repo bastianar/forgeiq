@@ -1,6 +1,6 @@
 # ForgeIQ Documentation
 
-**Package version:** 1.4.1  
+**Package version:** 1.4.2  
 **Status:** Approved documentation and implementation-planning baseline
 
 **Transforming Manufacturing Data into Intelligent Decisions.**
@@ -9,18 +9,23 @@ This README is the documentation index and project README for ForgeIQ, an AI-pow
 
 ## Getting started
 
-Requirements: Node.js 24 (see `.nvmrc`) and npm. No database or secrets are needed yet.
+Requirements: Node.js 24 (see `.nvmrc`), npm and PostgreSQL 16.
+
+1. Create two empty databases, for example `forgeiq` and `forgeiq_test`.
+2. Copy `backend/.env.example` to `backend/.env` and set `DATABASE_URL`, `TEST_DATABASE_URL`, both JWT secrets (`openssl rand -base64 48`), `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` (12 characters or more). Never commit `.env`.
 
 ```bash
 # Backend
 cd backend
 npm ci
+npm run db:deploy    # apply migrations
+npm run db:seed      # roles, permissions and the first Super Admin (safe to repeat)
 npm run dev          # http://localhost:5000 (health check: /api/v1/health)
 
 # Frontend (second terminal)
 cd frontend
 npm ci
-npm run dev          # http://localhost:5173
+npm run dev          # http://localhost:5173, sign in with the seeded account
 ```
 
 Checks, run inside `backend/` or `frontend/`:
@@ -29,13 +34,11 @@ Checks, run inside `backend/` or `frontend/`:
 npm run format:check
 npm run lint
 npm run typecheck
-npm test
+npm test             # backend tests erase and rebuild TEST_DATABASE_URL
 npm run build
 ```
 
-Extra checks: `npm run prisma:validate` in `backend/` (downloads Prisma engines on first run), and in `frontend/` `npx playwright install chromium` once, then `npm run test:e2e`.
-
-Optional: copy `.env.example` to `.env` in either folder to override defaults. Never commit `.env`.
+Extra checks: `npm run prisma:validate` and `npm run db:check-drift` in `backend/`. End-to-end tests run in `frontend/` with `npx playwright install chromium` once, then `npm run test:e2e`; they need a migrated, seeded database and the backend variables exported in the shell.
 
 ## Documents
 1. `README.md` — project overview, documentation index, core decisions, and reading order.
@@ -56,7 +59,7 @@ Optional: copy `.env.example` to `.env` in either folder to override defaults. N
 The package contains exactly these 14 Markdown files. When extracted for the project, keep them at the repository root as shown in `DEVELOPMENT_RULES.md`.
 
 ## Important project constraints
-- The repository contains the documentation and the application code. Phases 0 (tooling) and 1 (application shell, health endpoint, shared API conventions) are implemented; no business feature exists yet.
+- The repository contains the documentation and the application code. Phases 0 (tooling), 1 (application shell) and 2 (authentication, roles, user administration, audit log) are implemented; no manufacturing feature exists yet.
 - Synthetic data is used for the portfolio demonstration.
 - Backend business rules and RBAC are authoritative.
 - Inventory movements use a ledger and transactional balance updates.
