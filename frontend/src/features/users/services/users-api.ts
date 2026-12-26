@@ -7,6 +7,7 @@ export interface User {
   isActive: boolean;
   lastLoginAt: string | null;
   roles: { id: string; name: string }[];
+  employee?: { id: string; employeeNumber: string; fullName: string } | null;
 }
 
 export interface Role {
@@ -20,6 +21,7 @@ export interface UserInput {
   fullName: string;
   email: string;
   roleIds: string[];
+  employeeId?: string | null;
 }
 
 export const fetchUsers = (params: Record<string, string | number>) =>

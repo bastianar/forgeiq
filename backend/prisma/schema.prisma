@@ -9,7 +9,6 @@ datasource db {
 
 model User {
   id           String    @id @default(uuid()) @db.Uuid
-  // Foreign key to employees is added in Phase 3 (DATABASE_SCHEMA.md section 3).
   employeeId   String?   @unique @map("employee_id") @db.Uuid
   fullName     String    @map("full_name")
   email        String    @unique
@@ -19,6 +18,7 @@ model User {
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  employee      Employee?      @relation(fields: [employeeId], references: [id])
   roles         UserRole[]
   refreshTokens RefreshToken[]
   auditLogs     AuditLog[]
@@ -99,4 +99,237 @@ model AuditLog {
   @@index([createdAt])
   @@index([userId])
   @@map("audit_logs")
+}
+
+enum EmploymentStatus {
+  ACTIVE
+  INACTIVE
+  ON_LEAVE
+  RESIGNED
+}
+
+enum InventoryItemType {
+  RAW_MATERIAL
+  COMPONENT
+  PRODUCT
+}
+
+enum DefectSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum MachineStatus {
+  OPERATIONAL
+  IDLE
+  MAINTENANCE
+  BREAKDOWN
+}
+
+model Department {
+  id          String     @id @default(uuid()) @db.Uuid
+  name        String     @unique
+  description String?
+  isActive    Boolean    @default(true) @map("is_active")
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  employees   Employee[]
+
+  @@map("departments")
+}
+
+model Employee {
+  id               String           @id @default(uuid()) @db.Uuid
+  employeeNumber   String           @unique @map("employee_number")
+  fullName         String           @map("full_name")
+  email            String?
+  phone            String?
+  departmentId     String           @map("department_id") @db.Uuid
+  position         String
+  employmentStatus EmploymentStatus @default(ACTIVE) @map("employment_status")
+  hireDate         DateTime         @map("hire_date") @db.Date
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime?        @map("deleted_at") @db.Timestamptz(3)
+
+  department  Department                @relation(fields: [departmentId], references: [id])
+  user        User?
+  assignments EmployeeShiftAssignment[]
+
+  @@index([departmentId])
+  @@map("employees")
+}
+
+model Shift {
+  id          String                    @id @default(uuid()) @db.Uuid
+  name        String                    @unique
+  startTime   DateTime                  @map("start_time") @db.Time(0)
+  endTime     DateTime                  @map("end_time") @db.Time(0)
+  description String?
+  isActive    Boolean                   @default(true) @map("is_active")
+  assignments EmployeeShiftAssignment[]
+
+  @@map("shifts")
+}
+
+model EmployeeShiftAssignment {
+  id         String   @id @default(uuid()) @db.Uuid
+  employeeId String   @map("employee_id") @db.Uuid
+  shiftId    String   @map("shift_id") @db.Uuid
+  workDate   DateTime @map("work_date") @db.Date
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+  shift    Shift    @relation(fields: [shiftId], references: [id])
+
+  @@unique([employeeId, workDate])
+  @@index([workDate])
+  @@map("employee_shift_assignments")
+}
+
+model Product {
+  id                    String         @id @default(uuid()) @db.Uuid
+  sku                   String         @unique
+  name                  String
+  description           String?
+  category              String
+  unit                  String
+  standardCost          Decimal        @map("standard_cost") @db.Decimal(18, 2)
+  idealCycleTimeSeconds Decimal?       @map("ideal_cycle_time_seconds") @db.Decimal(12, 3)
+  isActive              Boolean        @default(true) @map("is_active")
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  inventoryItem         InventoryItem?
+  boms                  BomHeader[]
+
+  @@map("products")
+}
+
+model Material {
+  id            String         @id @default(uuid()) @db.Uuid
+  materialCode  String         @unique @map("material_code")
+  name          String
+  description   String?
+  unit          String
+  unitCost      Decimal        @map("unit_cost") @db.Decimal(18, 2)
+  minimumStock  Decimal        @map("minimum_stock") @db.Decimal(18, 4)
+  isActive      Boolean        @default(true) @map("is_active")
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  inventoryItem InventoryItem?
+  bomItems      BomItem[]
+
+  @@map("materials")
+}
+
+model InventoryItem {
+  id         String            @id @default(uuid()) @db.Uuid
+  materialId String?           @unique @map("material_id") @db.Uuid
+  productId  String?           @unique @map("product_id") @db.Uuid
+  itemType   InventoryItemType @map("item_type")
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  material Material? @relation(fields: [materialId], references: [id])
+  product  Product?  @relation(fields: [productId], references: [id])
+
+  @@map("inventory_items")
+}
+
+model BomHeader {
+  id          String    @id @default(uuid()) @db.Uuid
+  productId   String    @map("product_id") @db.Uuid
+  version     Int
+  description String?
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  product     Product   @relation(fields: [productId], references: [id])
+  items       BomItem[]
+
+  @@unique([productId, version])
+  @@map("bom_headers")
+}
+
+model BomItem {
+  id               String  @id @default(uuid()) @db.Uuid
+  bomId            String  @map("bom_id") @db.Uuid
+  materialId       String  @map("material_id") @db.Uuid
+  quantityRequired Decimal @map("quantity_required") @db.Decimal(18, 4)
+  wastePercentage  Decimal @default(0) @map("waste_percentage") @db.Decimal(5, 2)
+
+  bom      BomHeader @relation(fields: [bomId], references: [id])
+  material Material  @relation(fields: [materialId], references: [id])
+
+  @@unique([bomId, materialId])
+  @@map("bom_items")
+}
+
+model ProductionLine {
+  id               String    @id @default(uuid()) @db.Uuid
+  lineCode         String    @unique @map("line_code")
+  name             String
+  description      String?
+  capacityPerShift Decimal   @map("capacity_per_shift") @db.Decimal(18, 4)
+  isActive         Boolean   @default(true) @map("is_active")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  machines         Machine[]
+
+  @@map("production_lines")
+}
+
+model Warehouse {
+  id            String   @id @default(uuid()) @db.Uuid
+  warehouseCode String   @unique @map("warehouse_code")
+  name          String
+  location      String
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("warehouses")
+}
+
+model Supplier {
+  id            String   @id @default(uuid()) @db.Uuid
+  supplierCode  String   @unique @map("supplier_code")
+  name          String
+  contactPerson String?  @map("contact_person")
+  email         String?
+  phone         String?
+  address       String?
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("suppliers")
+}
+
+model Machine {
+  id               String         @id @default(uuid()) @db.Uuid
+  machineCode      String         @unique @map("machine_code")
+  name             String
+  productionLineId String         @map("production_line_id") @db.Uuid
+  manufacturer     String?
+  status           MachineStatus  @default(OPERATIONAL)
+  installationDate DateTime?      @map("installation_date") @db.Date
+  isActive         Boolean        @default(true) @map("is_active")
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  productionLine   ProductionLine @relation(fields: [productionLineId], references: [id])
+
+  @@index([productionLineId])
+  @@map("machines")
+}
+
+model DefectCategory {
+  id          String         @id @default(uuid()) @db.Uuid
+  name        String         @unique
+  description String?
+  severity    DefectSeverity
+  isActive    Boolean        @default(true) @map("is_active")
+
+  @@map("defect_categories")
 }

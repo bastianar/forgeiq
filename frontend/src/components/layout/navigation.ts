@@ -1,4 +1,15 @@
-import { LayoutDashboard, Settings, ShieldCheck, type LucideIcon } from 'lucide-react';
+import {
+  Boxes,
+  Factory,
+  LayoutDashboard,
+  Settings,
+  ShieldCheck,
+  ShoppingCart,
+  SquareCheckBig,
+  Users,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react';
 
 export interface NavItem {
   label: string;
@@ -21,6 +32,50 @@ export interface NavSection {
  */
 export const NAVIGATION: NavSection[] = [
   { label: 'Dashboard', icon: LayoutDashboard, to: '/' },
+  {
+    label: 'Production',
+    icon: Factory,
+    items: [
+      { label: 'Production lines', to: '/production/lines', permission: 'production.read' },
+      { label: 'Bills of materials', to: '/production/boms', permission: 'production.read' },
+    ],
+  },
+  {
+    label: 'Inventory',
+    icon: Boxes,
+    items: [
+      { label: 'Products', to: '/inventory/products', permission: 'inventory.read' },
+      { label: 'Materials', to: '/inventory/materials', permission: 'inventory.read' },
+      { label: 'Warehouses', to: '/inventory/warehouses', permission: 'inventory.read' },
+    ],
+  },
+  {
+    label: 'Quality',
+    icon: SquareCheckBig,
+    items: [
+      { label: 'Defect categories', to: '/quality/defect-categories', permission: 'quality.read' },
+    ],
+  },
+  {
+    label: 'Maintenance',
+    icon: Wrench,
+    items: [{ label: 'Machines', to: '/maintenance/machines', permission: 'maintenance.read' }],
+  },
+  {
+    label: 'Procurement',
+    icon: ShoppingCart,
+    items: [{ label: 'Suppliers', to: '/procurement/suppliers', permission: 'procurement.read' }],
+  },
+  {
+    label: 'Workforce',
+    icon: Users,
+    items: [
+      { label: 'Employees', to: '/employees', permission: 'employees.read' },
+      { label: 'Departments', to: '/departments', permission: 'employees.read' },
+      { label: 'Shifts', to: '/shifts', permission: 'employees.read' },
+      { label: 'Shift assignments', to: '/shift-assignments', permission: 'employees.read' },
+    ],
+  },
   {
     label: 'Administration',
     icon: ShieldCheck,

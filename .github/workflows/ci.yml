@@ -49,6 +49,7 @@ jobs:
       - name: Migrations must match the Prisma schema
         run: npm run db:check-drift
       - run: npm run db:seed
+      - run: SEED_DEMO_PASSWORD="$SEED_ADMIN_PASSWORD" npm run db:seed:demo
       - run: npm test
       - run: npm run build
 

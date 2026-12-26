@@ -1,6 +1,6 @@
 # ForgeIQ Documentation
 
-**Package version:** 1.4.2  
+**Package version:** 1.4.3  
 **Status:** Approved documentation and implementation-planning baseline
 
 **Transforming Manufacturing Data into Intelligent Decisions.**
@@ -20,6 +20,7 @@ cd backend
 npm ci
 npm run db:deploy    # apply migrations
 npm run db:seed      # roles, permissions and the first Super Admin (safe to repeat)
+npm run db:seed:demo # optional synthetic master data; needs SEED_DEMO_PASSWORD, never in production
 npm run dev          # http://localhost:5000 (health check: /api/v1/health)
 
 # Frontend (second terminal)
@@ -59,7 +60,7 @@ Extra checks: `npm run prisma:validate` and `npm run db:check-drift` in `backend
 The package contains exactly these 14 Markdown files. When extracted for the project, keep them at the repository root as shown in `DEVELOPMENT_RULES.md`.
 
 ## Important project constraints
-- The repository contains the documentation and the application code. Phases 0 (tooling), 1 (application shell) and 2 (authentication, roles, user administration, audit log) are implemented; no manufacturing feature exists yet.
+- The repository contains the documentation and the application code. Phases 0 (tooling), 1 (application shell), 2 (authentication, roles, user administration, audit log) and 3 (master data and organization) are implemented; transactions such as production orders and stock movements do not exist yet.
 - Synthetic data is used for the portfolio demonstration.
 - Backend business rules and RBAC are authoritative.
 - Inventory movements use a ledger and transactional balance updates.
@@ -77,7 +78,7 @@ The package contains exactly these 14 Markdown files. When extracted for the pro
 For a domain task, read the relevant primary document first, then its dependencies and `TESTING_STRATEGY.md`. The numbered list above is the complete package inventory.
 
 ## Status
-Package v1.4.0 (2026-12-24) applies approved business-rule changes: per-domain master data permissions without hard delete; PO submit; `CLOSED_SHORT` and cancellation of unreceived sent POs; reservation release on production completion; separate downtime, work-order completion, and readiness verification; AI role allowlist plus permissions; no self-approval; Inventory Turnover N/A. Changed specification documents are v1.3; `DEPLOYMENT_GUIDE.md` and `DEVELOPMENT_RULES.md` remain v1.2. Package v1.4.1 adds a limited material list for `procurement.request` holders. `AGENTS.md` and `IMPLEMENTATION_ROADMAP.md` were introduced in package v1.3. Package v1.3.1 applies documentation-location, inventory, wording, and cross-reference consistency corrections; it does not change approved business rules. Review assumptions and acceptance criteria before implementation. Any future approved business-rule change must be reflected consistently across all relevant documents.
+Package v1.4.0 (2026-12-24) applies approved business-rule changes: per-domain master data permissions without hard delete; PO submit; `CLOSED_SHORT` and cancellation of unreceived sent POs; reservation release on production completion; separate downtime, work-order completion, and readiness verification; AI role allowlist plus permissions; no self-approval; Inventory Turnover N/A. Changed specification documents are v1.3; `DEPLOYMENT_GUIDE.md` and `DEVELOPMENT_RULES.md` remain v1.2. Package v1.4.1 adds a limited material list for `procurement.request` holders. Package v1.4.3 records the Phase 3 master-data API conventions (`API_SPECIFICATION.md` v1.5). `AGENTS.md` and `IMPLEMENTATION_ROADMAP.md` were introduced in package v1.3. Package v1.3.1 applies documentation-location, inventory, wording, and cross-reference consistency corrections; it does not change approved business rules. Review assumptions and acceptance criteria before implementation. Any future approved business-rule change must be reflected consistently across all relevant documents.
 
 ## AI Coding Assistant Guidelines
 

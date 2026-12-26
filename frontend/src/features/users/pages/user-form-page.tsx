@@ -10,7 +10,8 @@ import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Field } from '@/components/ui/field';
+import { Field, SelectField } from '@/components/ui/field';
+import { LOOKUPS, useLookup, withCurrent } from '@/features/master-data/services/api';
 import {
   createUser,
   fetchRoles,
@@ -21,12 +22,13 @@ import {
 } from '@/features/users/services/users-api';
 import { queryKeys } from '@/lib/query-keys';
 import { toApiError } from '@/services/api-client';
-import { useCurrentUser } from '@/stores/auth-store';
+import { useCan, useCurrentUser } from '@/stores/auth-store';
 
 const baseSchema = z.object({
   fullName: z.string().trim().min(1, 'Enter a name').max(120),
   email: z.email('Enter a valid email'),
   roleIds: z.array(z.string()).min(1, 'Choose at least one role'),
+  employeeId: z.string(),
 });
 const createSchema = baseSchema.extend({
   password: z.string().min(12, 'Use at least 12 characters').max(128),
@@ -40,9 +42,20 @@ function UserForm({ user, roles }: { user?: User; roles: Role[] }) {
   const [failure, setFailure] = useState<unknown>(null);
   const [saved, setSaved] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // The employee list is personal data, so it needs its own permission.
+  const mayReadEmployees = useCan('employees.read');
+  const employees = useLookup(LOOKUPS.employees, mayReadEmployees);
+  const linked = user?.employee;
+  const employeeOptions = withCurrent(
+    employees.data ?? [],
+    linked
+      ? { value: linked.id, label: `${linked.employeeNumber} · ${linked.fullName}` }
+      : undefined,
+  );
   const {
     register,
     handleSubmit,
+    reset,
     formState: { errors, isSubmitting, dirtyFields },
   } = useForm({
     resolver: zodResolver(user ? editSchema : createSchema),
@@ -52,6 +65,7 @@ function UserForm({ user, roles }: { user?: User; roles: Role[] }) {
       fullName: user?.fullName ?? '',
       email: user?.email ?? '',
       roleIds: user?.roles.map((role) => role.id) ?? [],
+      employeeId: user?.employee?.id ?? '',
       password: '',
     },
   });
@@ -68,10 +82,15 @@ function UserForm({ user, roles }: { user?: User; roles: Role[] }) {
     }
   }
 
-  const submit = handleSubmit(({ password, roleIds, ...values }) =>
+  const submit = handleSubmit(({ password, roleIds, employeeId, ...values }) =>
     run(async () => {
       if (!user) {
-        const created = await createUser({ ...values, roleIds, password });
+        const created = await createUser({
+          ...values,
+          roleIds,
+          password,
+          ...(employeeId && { employeeId }),
+        });
         void navigate(`/users/${created.id}`, { replace: true });
       } else {
         // Only edited fields are sent, so stale values cannot undo another change.
@@ -79,8 +98,20 @@ function UserForm({ user, roles }: { user?: User; roles: Role[] }) {
           ...(dirtyFields.fullName && { fullName: values.fullName }),
           ...(dirtyFields.email && { email: values.email }),
           ...(dirtyFields.roleIds && !isSelf && { roleIds }),
+          ...(dirtyFields.employeeId && { employeeId: employeeId || null }),
         };
-        if (Object.keys(changes).length > 0) await updateUser(user.id, changes);
+        if (Object.keys(changes).length === 0) return;
+        const updated = await updateUser(user.id, changes);
+        // The server normalises input; anything left "edited" would be sent again later.
+        const saved = {
+          fullName: updated.fullName,
+          email: updated.email,
+          roleIds: updated.roles.map((role) => role.id),
+          employeeId: updated.employee?.id ?? '',
+          password: '',
+        };
+        // "keepDirtyValues" is the form default, so it has to be switched off here.
+        reset(saved, { keepDirtyValues: false });
       }
     }),
   );
@@ -112,6 +143,22 @@ function UserForm({ user, roles }: { user?: User; roles: Role[] }) {
             error={errors.password?.message}
             {...register('password')}
           />
+        )}
+        {mayReadEmployees && (
+          <SelectField
+            key={employeeOptions.length}
+            label="Employee"
+            hint="Links this account to a person on the employee list."
+            error={employees.isError ? toApiError(employees.error).message : undefined}
+            {...register('employeeId')}
+          >
+            <option value="">Not linked</option>
+            {employeeOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </SelectField>
         )}
         <fieldset aria-describedby="roles-note">
           <legend className="text-sm font-medium">Roles *</legend>
