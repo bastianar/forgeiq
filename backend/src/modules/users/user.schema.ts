@@ -26,10 +26,11 @@ export const createUserSchema = z.strictObject({
   email,
   password: newPasswordSchema,
   roleIds,
+  employeeId: id.nullable().optional(),
 });
 
 export const updateUserSchema = z
-  .strictObject({ fullName, email, isActive: z.boolean(), roleIds })
+  .strictObject({ fullName, email, isActive: z.boolean(), roleIds, employeeId: id.nullable() })
   .partial()
   .refine((body) => Object.keys(body).length > 0, 'Nothing to update');
 

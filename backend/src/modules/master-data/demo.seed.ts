@@ -1,0 +1,259 @@
+import type { Database } from '../../shared/db/prisma.js';
+import { hashPassword } from '../../shared/utils/password.js';
+import { seedIdentity } from '../users/identity.seed.js';
+
+/*
+ * Synthetic data for the fictional PT Forge Automotive Manufacturing
+ * (DATABASE_SCHEMA.md section 15). Values are derived from the row number, so
+ * every run produces the same records. Existing records are never modified.
+ * Transactional data is added by the phases that implement it.
+ */
+
+const range = (count: number) => Array.from({ length: count }, (_, index) => index);
+const pad = (value: number, width = 3) => String(value).padStart(width, '0');
+const pick = <T>(list: readonly T[], index: number): T => list[index % list.length]!;
+const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
+const clock = (value: string) => new Date(`1970-01-01T${value}:00.000Z`);
+
+const DEPARTMENTS = [
+  'Production',
+  'Quality Control',
+  'Maintenance',
+  'Warehouse',
+  'Procurement',
+  'Human Resources',
+  'Management',
+] as const;
+
+const FIRST = ['Budi', 'Sari', 'Agus', 'Dewi', 'Rizky', 'Putri', 'Andi', 'Wulan', 'Hendra', 'Maya'];
+const LAST = ['Santoso', 'Wijaya', 'Pratama', 'Lestari', 'Hidayat'];
+
+/** One demo account per default role, each linked to an employee of a matching department. */
+export const DEMO_USERS = [
+  { role: 'Super Admin', email: 'superadmin@forge.example', department: 'Management' },
+  { role: 'Production Manager', email: 'production@forge.example', department: 'Production' },
+  { role: 'Warehouse Staff', email: 'warehouse@forge.example', department: 'Warehouse' },
+  { role: 'Quality Control', email: 'quality@forge.example', department: 'Quality Control' },
+  { role: 'Maintenance Staff', email: 'maintenance@forge.example', department: 'Maintenance' },
+  { role: 'Procurement Staff', email: 'procurement@forge.example', department: 'Procurement' },
+  { role: 'HR Staff', email: 'hr@forge.example', department: 'Human Resources' },
+  { role: 'Executive', email: 'executive@forge.example', department: 'Management' },
+] as const;
+
+const PART_FAMILIES = [
+  { category: 'Braking', name: 'Brake pad set' },
+  { category: 'Braking', name: 'Brake disc' },
+  { category: 'Suspension', name: 'Shock absorber' },
+  { category: 'Suspension', name: 'Control arm' },
+  { category: 'Engine', name: 'Engine mounting' },
+  { category: 'Engine', name: 'Oil filter' },
+  { category: 'Body', name: 'Door hinge' },
+  { category: 'Body', name: 'Bumper bracket' },
+  { category: 'Exhaust', name: 'Exhaust flange' },
+  { category: 'Transmission', name: 'Clutch plate' },
+] as const;
+
+const RAW_MATERIALS = [
+  { name: 'Cold rolled steel sheet', unit: 'kg', cost: 14500 },
+  { name: 'Aluminium ingot', unit: 'kg', cost: 38000 },
+  { name: 'Natural rubber compound', unit: 'kg', cost: 27000 },
+  { name: 'Friction material', unit: 'kg', cost: 52000 },
+  { name: 'Powder coating', unit: 'kg', cost: 61000 },
+] as const;
+
+const COMPONENTS = [
+  { name: 'Hex bolt M8', unit: 'pcs', cost: 900 },
+  { name: 'Rubber bushing', unit: 'pcs', cost: 6500 },
+  { name: 'Coil spring', unit: 'pcs', cost: 42000 },
+  { name: 'Ball bearing', unit: 'pcs', cost: 31000 },
+  { name: 'Filter paper', unit: 'pcs', cost: 4200 },
+] as const;
+
+const SHIFTS = [
+  { name: 'Morning', startTime: '07:00', endTime: '15:00' },
+  { name: 'Afternoon', startTime: '15:00', endTime: '23:00' },
+  { name: 'Night', startTime: '23:00', endTime: '07:00' },
+] as const;
+
+const DEFECTS = [
+  { name: 'Surface scratch', severity: 'LOW' },
+  { name: 'Paint blemish', severity: 'LOW' },
+  { name: 'Dimensional deviation', severity: 'MEDIUM' },
+  { name: 'Burr', severity: 'MEDIUM' },
+  { name: 'Weld porosity', severity: 'HIGH' },
+  { name: 'Material crack', severity: 'CRITICAL' },
+] as const;
+
+export async function seedDemo(db: Database, password: string) {
+  await seedIdentity(db);
+
+  await db.department.createMany({
+    data: DEPARTMENTS.map((name) => ({ name })),
+    skipDuplicates: true,
+  });
+  const departments = await db.department.findMany();
+  const departmentId = (name: string) => departments.find((d) => d.name === name)!.id;
+
+  // The first employees belong to the demo accounts; the rest are spread out.
+  await db.employee.createMany({
+    data: range(50).map((i) => ({
+      employeeNumber: `EMP-${pad(i + 1)}`,
+      fullName: `${pick(FIRST, i)} ${pick(LAST, Math.floor(i / FIRST.length) + i)}`,
+      departmentId: departmentId(DEMO_USERS[i]?.department ?? pick(DEPARTMENTS.slice(0, 4), i)),
+      position: DEMO_USERS[i]?.role ?? (i % 7 === 0 ? 'Supervisor' : 'Operator'),
+      hireDate: day(`20${18 + (i % 7)}-${pad((i % 12) + 1, 2)}-${pad((i % 27) + 1, 2)}`),
+    })),
+    skipDuplicates: true,
+  });
+  const employees = await db.employee.findMany({ orderBy: { employeeNumber: 'asc' } });
+
+  const passwordHash = await hashPassword(password);
+  for (const [index, account] of DEMO_USERS.entries()) {
+    if (await db.user.findUnique({ where: { email: account.email } })) continue;
+    const employee = employees.find((e) => e.employeeNumber === `EMP-${pad(index + 1)}`);
+    const linked = employee && (await db.user.findUnique({ where: { employeeId: employee.id } }));
+    const role = await db.role.findUniqueOrThrow({ where: { name: account.role } });
+    await db.user.create({
+      data: {
+        fullName: employee?.fullName ?? account.role,
+        email: account.email,
+        passwordHash,
+        employeeId: employee && !linked ? employee.id : null,
+        roles: { create: { roleId: role.id } },
+      },
+    });
+  }
+
+  await db.shift.createMany({
+    data: SHIFTS.map(({ name, startTime, endTime }) => ({
+      name,
+      startTime: clock(startTime),
+      endTime: clock(endTime),
+    })),
+    skipDuplicates: true,
+  });
+  const shifts = await db.shift.findMany({ where: { name: { in: SHIFTS.map((s) => s.name) } } });
+
+  // Two working weeks of rosters for the production floor.
+  const workDays = range(14)
+    .map((offset) => new Date(day('2026-12-21').getTime() + offset * 86_400_000))
+    .filter((date) => date.getUTCDay() % 6 !== 0);
+  await db.employeeShiftAssignment.createMany({
+    data: employees.slice(8).flatMap((employee, i) =>
+      workDays.map((workDate) => ({
+        employeeId: employee.id,
+        shiftId: pick(shifts, i).id,
+        workDate,
+      })),
+    ),
+    skipDuplicates: true,
+  });
+
+  for (const i of range(30)) {
+    const family = pick(PART_FAMILIES, i);
+    const sku = `PRD-${pad(i + 1)}`;
+    await db.product.upsert({
+      where: { sku },
+      update: {},
+      create: {
+        sku,
+        name: `${family.name} type ${'ABC'[Math.floor(i / PART_FAMILIES.length)]}`,
+        category: family.category,
+        unit: 'pcs',
+        standardCost: 85_000 + i * 7_500,
+        idealCycleTimeSeconds: 30 + (i % 10) * 6,
+        inventoryItem: { create: { itemType: 'PRODUCT' } },
+      },
+    });
+  }
+
+  for (const i of range(50)) {
+    // The first half are raw materials, the second half components.
+    const isRaw = i < 25;
+    const base = pick<{ name: string; unit: string; cost: number }>(
+      isRaw ? RAW_MATERIALS : COMPONENTS,
+      i,
+    );
+    const materialCode = `${isRaw ? 'RM' : 'CP'}-${pad(i + 1)}`;
+    await db.material.upsert({
+      where: { materialCode },
+      update: {},
+      create: {
+        materialCode,
+        name: `${base.name} grade ${Math.floor((i % 25) / 5) + 1}`,
+        unit: base.unit,
+        unitCost: base.cost + (i % 5) * 250,
+        minimumStock: 100 + (i % 8) * 50,
+        inventoryItem: { create: { itemType: isRaw ? 'RAW_MATERIAL' : 'COMPONENT' } },
+      },
+    });
+  }
+
+  const products = await db.product.findMany({ orderBy: { sku: 'asc' } });
+  const materials = await db.material.findMany({ orderBy: { materialCode: 'asc' } });
+  const raw = materials.filter((m) => m.materialCode.startsWith('RM-'));
+  const components = materials.filter((m) => m.materialCode.startsWith('CP-'));
+  for (const [i, product] of products.filter((p) => p.sku.startsWith('PRD-')).entries()) {
+    if (await db.bomHeader.findFirst({ where: { productId: product.id } })) continue;
+    await db.bomHeader.create({
+      data: {
+        productId: product.id,
+        version: 1,
+        items: {
+          create: [
+            { materialId: pick(raw, i).id, quantityRequired: 1 + (i % 4) * 0.25 },
+            { materialId: pick(components, i).id, quantityRequired: 2 + (i % 3) },
+            { materialId: pick(components, i + 1).id, quantityRequired: 4, wastePercentage: 2 },
+          ],
+        },
+      },
+    });
+  }
+
+  await db.warehouse.createMany({
+    data: [
+      { warehouseCode: 'WH-RM', name: 'Raw material warehouse', location: 'Karawang plant A' },
+      { warehouseCode: 'WH-WIP', name: 'Work-in-progress store', location: 'Karawang plant A' },
+      { warehouseCode: 'WH-FG', name: 'Finished goods warehouse', location: 'Karawang plant B' },
+    ],
+    skipDuplicates: true,
+  });
+
+  await db.productionLine.createMany({
+    data: ['Stamping', 'Machining', 'Assembly', 'Painting'].map((name, i) => ({
+      lineCode: `LINE-${i + 1}`,
+      name: `${name} line`,
+      capacityPerShift: 400 + i * 100,
+    })),
+    skipDuplicates: true,
+  });
+  const lines = await db.productionLine.findMany({
+    where: { lineCode: { startsWith: 'LINE-' } },
+    orderBy: { lineCode: 'asc' },
+  });
+  const MACHINES = ['Hydraulic press', 'CNC lathe', 'Welding robot', 'Paint booth', 'Conveyor'];
+  await db.machine.createMany({
+    data: range(20).map((i) => ({
+      machineCode: `MCH-${pad(i + 1)}`,
+      name: `${pick(MACHINES, i)} ${Math.floor(i / MACHINES.length) + 1}`,
+      productionLineId: pick(lines, i).id,
+      manufacturer: pick(['Nusantara Machinery', 'Forge Tooling', 'Sakura Industrial'], i),
+      installationDate: day(`20${19 + (i % 6)}-${pad((i % 12) + 1, 2)}-15`),
+    })),
+    skipDuplicates: true,
+  });
+
+  await db.defectCategory.createMany({ data: [...DEFECTS], skipDuplicates: true });
+
+  await db.supplier.createMany({
+    data: range(15).map((i) => ({
+      supplierCode: `SUP-${pad(i + 1)}`,
+      name: `PT Contoh Pemasok ${pad(i + 1, 2)}`,
+      contactPerson: `${pick(FIRST, i + 3)} ${pick(LAST, i)}`,
+      email: `sales${i + 1}@supplier.example`,
+      phone: `+62 21 555 ${pad(1000 + i, 4)}`,
+      address: 'Kawasan Industri, Jawa Barat',
+    })),
+    skipDuplicates: true,
+  });
+}

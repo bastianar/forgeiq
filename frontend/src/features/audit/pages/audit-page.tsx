@@ -57,6 +57,12 @@ export function Component() {
             <option value="">All</option>
             <option value="auth">Authentication</option>
             <option value="users">Users and roles</option>
+            <option value="employees">Workforce</option>
+            <option value="inventory">Inventory</option>
+            <option value="production">Production</option>
+            <option value="quality">Quality</option>
+            <option value="maintenance">Maintenance</option>
+            <option value="procurement">Procurement</option>
           </select>
         </label>
         {DATE_FILTERS.map(([name, label]) => (

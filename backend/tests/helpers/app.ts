@@ -25,7 +25,10 @@ export const newApp = (): Express => createApp({ env, db });
 
 /** Empties all tables and recreates the default roles. */
 export async function resetDatabase(): Promise<void> {
-  await db.$executeRaw`TRUNCATE audit_logs, refresh_tokens, user_roles, role_permissions, users, roles, permissions`;
+  await db.$executeRaw`TRUNCATE audit_logs, refresh_tokens, user_roles, role_permissions, users, roles, permissions,
+    employee_shift_assignments, employees, departments, shifts, bom_items, bom_headers,
+    inventory_items, products, materials, machines, production_lines, warehouses, suppliers,
+    defect_categories`;
   await seedIdentity(db);
 }
 

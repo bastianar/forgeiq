@@ -8,6 +8,7 @@ import { definedOnly } from '../../shared/utils/defined.js';
 import { hashPassword } from '../../shared/utils/password.js';
 import { recordAudit } from '../audit/audit.service.js';
 import { revokeAllSessions } from '../auth/session.service.js';
+import { requireUsable } from '../master-data/references.js';
 import type { UserProfile } from './user-profile.js';
 import type { CreateUser, ListUsers, UpdateUser } from './user.schema.js';
 
@@ -18,6 +19,7 @@ const userSelect = {
   isActive: true,
   lastLoginAt: true,
   createdAt: true,
+  employee: { select: { id: true, employeeNumber: true, fullName: true } },
   roles: { select: { role: { select: { id: true, name: true } } } },
 } as const;
 
@@ -45,6 +47,15 @@ async function permissionsOfRoles(db: DbClient, roleIds: string[]): Promise<stri
     throw new AppError(422, 'VALIDATION_ERROR', 'One or more roles do not exist');
   }
   return roles.flatMap((role) => role.permissions.map(({ permission }) => permission.key));
+}
+
+/** Callers hold the administration lock, so the uniqueness check cannot race. */
+async function assertLinkable(tx: DbClient, employeeId: string, userId?: string) {
+  await requireUsable(tx, 'employees', employeeId, 'employeeId', 'Employee');
+  const holder = await tx.user.findUnique({ where: { employeeId }, select: { id: true } });
+  if (holder && holder.id !== userId) {
+    throw new AppError(409, 'DUPLICATE_RESOURCE', 'This employee already has a user account');
+  }
 }
 
 function mapDuplicateEmail(error: unknown): never {
@@ -99,8 +110,15 @@ export async function createUser(
         await permissionsOfRoles(tx, roleIds),
         'You cannot assign a role with permissions you do not hold',
       );
+      if (fields.employeeId) await assertLinkable(tx, fields.employeeId);
       const { id } = await tx.user.create({
-        data: { ...fields, passwordHash, roles: { create: roleIds.map((roleId) => ({ roleId })) } },
+        data: {
+          ...definedOnly(fields),
+          fullName: fields.fullName,
+          email: fields.email,
+          passwordHash,
+          roles: { create: roleIds.map((roleId) => ({ roleId })) },
+        },
       });
       const created = await getUser(tx, id);
       await recordAudit(tx, req, {
@@ -122,6 +140,7 @@ function snapshot(user: ReturnType<typeof toDto>) {
     email: user.email,
     isActive: user.isActive,
     roles: user.roles.map((role) => role.name),
+    employee: user.employee?.employeeNumber ?? null,
   };
 }
 
@@ -163,6 +182,9 @@ export async function updateUser(
         );
         await tx.userRole.deleteMany({ where: { userId: id } });
         await tx.userRole.createMany({ data: roleIds.map((roleId) => ({ userId: id, roleId })) });
+      }
+      if (fields.employeeId && fields.employeeId !== before.employee?.id) {
+        await assertLinkable(tx, fields.employeeId, id);
       }
       await tx.user.update({ where: { id }, data: definedOnly(fields) });
       if (fields.isActive === false) await revokeAllSessions(tx, id);
