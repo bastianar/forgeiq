@@ -1,6 +1,7 @@
 import type { Request } from 'express';
 import { Prisma } from '../../generated/prisma/client.js';
 import { SUPER_ADMIN } from '../../shared/constants/permissions.js';
+import { lockAdministration, lockUser } from '../../shared/db/locks.js';
 import type { Database, DbClient } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/errors/app-error.js';
 import { definedOnly } from '../../shared/utils/defined.js';
@@ -92,6 +93,7 @@ export async function createUser(
   const passwordHash = await hashPassword(password);
   return db
     .$transaction(async (tx) => {
+      await lockAdministration(tx);
       assertHolds(
         actor,
         await permissionsOfRoles(tx, roleIds),
@@ -132,64 +134,62 @@ export async function updateUser(
 ) {
   const { roleIds, ...fields } = input;
   return db
-    .$transaction(
-      async (tx) => {
-        const before = await getUser(tx, id);
-        const beforeRoleIds = before.roles.map((role) => role.id);
+    .$transaction(async (tx) => {
+      await lockAdministration(tx);
+      await lockUser(tx, id);
+      const before = await getUser(tx, id);
+      const beforeRoleIds = before.roles.map((role) => role.id);
+      assertHolds(
+        actor,
+        await permissionsOfRoles(tx, beforeRoleIds),
+        'You cannot modify a user who has permissions you do not hold',
+      );
+      const rolesChanged =
+        roleIds !== undefined && [...roleIds].sort().join() !== [...beforeRoleIds].sort().join();
+
+      if (id === actor.id && (rolesChanged || fields.isActive === false)) {
+        throw new AppError(
+          409,
+          'INVALID_STATUS_TRANSITION',
+          'You cannot change your own roles or deactivate yourself',
+        );
+      }
+
+      if (rolesChanged) {
         assertHolds(
           actor,
-          await permissionsOfRoles(tx, beforeRoleIds),
-          'You cannot modify a user who has permissions you do not hold',
+          await permissionsOfRoles(tx, roleIds),
+          'You cannot assign a role with permissions you do not hold',
         );
-        const rolesChanged =
-          roleIds !== undefined && [...roleIds].sort().join() !== [...beforeRoleIds].sort().join();
+        await tx.userRole.deleteMany({ where: { userId: id } });
+        await tx.userRole.createMany({ data: roleIds.map((roleId) => ({ userId: id, roleId })) });
+      }
+      await tx.user.update({ where: { id }, data: definedOnly(fields) });
+      if (fields.isActive === false) await revokeAllSessions(tx, id);
 
-        if (id === actor.id && (rolesChanged || fields.isActive === false)) {
-          throw new AppError(
-            409,
-            'INVALID_STATUS_TRANSITION',
-            'You cannot change your own roles or deactivate yourself',
-          );
-        }
+      const activeAdmins = await tx.user.count({
+        where: { isActive: true, roles: { some: { role: { name: SUPER_ADMIN } } } },
+      });
+      if (activeAdmins === 0) {
+        throw new AppError(
+          409,
+          'INVALID_STATUS_TRANSITION',
+          'At least one active Super Admin is required',
+        );
+      }
 
-        if (rolesChanged) {
-          assertHolds(
-            actor,
-            await permissionsOfRoles(tx, roleIds),
-            'You cannot assign a role with permissions you do not hold',
-          );
-          await tx.userRole.deleteMany({ where: { userId: id } });
-          await tx.userRole.createMany({ data: roleIds.map((roleId) => ({ userId: id, roleId })) });
-        }
-        await tx.user.update({ where: { id }, data: definedOnly(fields) });
-        if (fields.isActive === false) await revokeAllSessions(tx, id);
-
-        const activeAdmins = await tx.user.count({
-          where: { isActive: true, roles: { some: { role: { name: SUPER_ADMIN } } } },
-        });
-        if (activeAdmins === 0) {
-          throw new AppError(
-            409,
-            'INVALID_STATUS_TRANSITION',
-            'At least one active Super Admin is required',
-          );
-        }
-
-        const after = await getUser(tx, id);
-        await recordAudit(tx, req, {
-          userId: actor.id,
-          action: 'USER_UPDATED',
-          module: 'users',
-          entityType: 'user',
-          entityId: id,
-          previousValue: snapshot(before),
-          newValue: snapshot(after),
-        });
-        return after;
-      },
-      // Prevents two concurrent updates from removing the last Super Admin.
-      { isolationLevel: 'Serializable' },
-    )
+      const after = await getUser(tx, id);
+      await recordAudit(tx, req, {
+        userId: actor.id,
+        action: 'USER_UPDATED',
+        module: 'users',
+        entityType: 'user',
+        entityId: id,
+        previousValue: snapshot(before),
+        newValue: snapshot(after),
+      });
+      return after;
+    })
     .catch(mapDuplicateEmail);
 }
 
@@ -214,6 +214,7 @@ export async function setRolePermissions(
   keys: string[],
 ) {
   return db.$transaction(async (tx) => {
+    await lockAdministration(tx);
     const role = (await listRoles(tx)).find((candidate) => candidate.id === roleId);
     if (!role) throw new AppError(404, 'RESOURCE_NOT_FOUND', 'Role not found');
     if (role.name === SUPER_ADMIN) {

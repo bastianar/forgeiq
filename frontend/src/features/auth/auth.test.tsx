@@ -94,6 +94,20 @@ describe('session', () => {
     expect(api.count('POST /auth/refresh')).toBe(1);
   });
 
+  it('does not replay a request under an account that signed in elsewhere', async () => {
+    const other = { ...adminUser, id: 'u9', fullName: 'Bob Other' };
+    const api = fakeApi({
+      'POST /auth/refresh': () => session(other, 'token-bob'),
+      'PATCH /auth/me': () => failure(401),
+    });
+    useAuthStore.getState().signIn(adminUser, 'token-ada');
+
+    await expect(apiRequest({ method: 'PATCH', url: '/auth/me' })).rejects.toBeDefined();
+
+    expect(api.count('PATCH /auth/me')).toBe(1);
+    expect(useAuthStore.getState().user?.id).toBe('u9');
+  });
+
   it('returns to login with a notice when it can no longer be refreshed', async () => {
     let expired = false;
     fakeApi({

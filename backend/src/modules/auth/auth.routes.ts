@@ -9,6 +9,7 @@ import {
   requireCsrfToken,
 } from '../../middleware/browser-guards.js';
 import { validate, validatedInput } from '../../middleware/validate.js';
+import { lockUser } from '../../shared/db/locks.js';
 import type { Database } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/errors/app-error.js';
 import { hashPassword, newPasswordSchema, verifyPassword } from '../../shared/utils/password.js';
@@ -83,7 +84,7 @@ export function authRouter(db: Database, env: Env): Router {
         body.password,
       );
 
-      if (!user || !passwordOk || !user.isActive) {
+      const rejected = async () => {
         await recordAudit(db, req, {
           userId: user?.id ?? null,
           action: 'LOGIN_FAILED',
@@ -91,10 +92,15 @@ export function authRouter(db: Database, env: Env): Router {
           entityType: 'user',
           entityId: user?.id ?? null,
         });
-        throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
-      }
+        return new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
+      };
+      if (!user || !passwordOk || !user.isActive) throw await rejected();
 
       const refresh = await db.$transaction(async (tx) => {
+        // The password or status may have changed while the password was being checked.
+        await lockUser(tx, user.id);
+        const current = await tx.user.findUniqueOrThrow({ where: { id: user.id } });
+        if (!current.isActive || current.passwordHash !== user.passwordHash) return null;
         await tx.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
         await recordAudit(tx, req, {
           userId: user.id,
@@ -105,6 +111,7 @@ export function authRouter(db: Database, env: Env): Router {
         });
         return createRefreshToken(tx, env, user.id);
       });
+      if (!refresh) throw await rejected();
 
       setSessionCookies(res, refresh);
       sendSuccess(
@@ -136,6 +143,9 @@ export function authRouter(db: Database, env: Env): Router {
     const tokenHash = hashRefreshToken(env, token);
 
     const rotated = await db.$transaction(async (tx) => {
+      const owner = await tx.refreshToken.findUnique({ where: { tokenHash } });
+      if (!owner) return null;
+      await lockUser(tx, owner.userId);
       // Revoking with a condition makes the token usable exactly once.
       const { count } = await tx.refreshToken.updateMany({
         where: { tokenHash, revokedAt: null, expiresAt: { gt: new Date() } },
@@ -166,12 +176,17 @@ export function authRouter(db: Database, env: Env): Router {
     const user = currentUser(res);
     const token: unknown = req.cookies?.[REFRESH_COOKIE];
     await db.$transaction(async (tx) => {
-      if (typeof token === 'string') {
-        await tx.refreshToken.updateMany({
-          where: { userId: user.id, tokenHash: hashRefreshToken(env, token), revokedAt: null },
-          data: { revokedAt: new Date() },
-        });
-      }
+      await lockUser(tx, user.id);
+      const { count } =
+        typeof token === 'string'
+          ? await tx.refreshToken.updateMany({
+              where: { userId: user.id, tokenHash: hashRefreshToken(env, token), revokedAt: null },
+              data: { revokedAt: new Date() },
+            })
+          : { count: 0 };
+      // The cookie was already rotated or is not this user's, so the live
+      // session cannot be identified. End all of them rather than none.
+      if (count === 0) await revokeAllSessions(tx, user.id);
       await recordAudit(tx, req, {
         userId: user.id,
         action: 'LOGOUT',
@@ -222,7 +237,14 @@ export function authRouter(db: Database, env: Env): Router {
 
       const passwordHash = await hashPassword(body.newPassword);
       await db.$transaction(async (tx) => {
-        await tx.user.update({ where: { id }, data: { passwordHash } });
+        await lockUser(tx, id);
+        const { count } = await tx.user.updateMany({
+          where: { id, passwordHash: user.passwordHash },
+          data: { passwordHash },
+        });
+        if (count !== 1) {
+          throw new AppError(422, 'INVALID_CREDENTIALS', 'Current password is incorrect');
+        }
         await revokeAllSessions(tx, id);
         await recordAudit(tx, req, {
           userId: id,

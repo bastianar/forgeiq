@@ -2,6 +2,13 @@ import type { RequestHandler, Response } from 'express';
 import type { z } from 'zod';
 import { AppError } from '../shared/errors/app-error.js';
 
+/** PostgreSQL text cannot hold NUL, so reject it as input instead of failing later. */
+function containsNul(value: unknown): boolean {
+  if (typeof value === 'string') return value.includes('\0');
+  if (typeof value !== 'object' || value === null) return false;
+  return Object.values(value).some(containsNul);
+}
+
 interface RequestSchemas {
   body?: z.ZodType;
   params?: z.ZodType;
@@ -20,6 +27,10 @@ export function validate(schemas: RequestSchemas): RequestHandler {
     for (const part of ['params', 'query', 'body'] as const) {
       const schema = schemas[part];
       if (!schema) continue;
+      if (containsNul(req[part])) {
+        issues.push({ field: part, message: 'Contains an unsupported character' });
+        continue;
+      }
       const result = schema.safeParse(req[part]);
       if (result.success) {
         input[part] = result.data;

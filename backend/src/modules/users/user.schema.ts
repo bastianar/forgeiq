@@ -7,9 +7,11 @@ const unique = (values: string[]) => new Set(values).size === values.length;
 
 const fullName = z.string().trim().min(1).max(120);
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
-const roleIds = z.array(z.uuid()).min(1).max(20).refine(unique, 'Roles must be unique');
+/** PostgreSQL ignores UUID case, so comparisons in code must too. */
+const id = z.uuid().transform((value) => value.toLowerCase());
+const roleIds = z.array(id).min(1).max(20).refine(unique, 'Roles must be unique');
 
-export const idParams = z.object({ id: z.uuid() });
+export const idParams = z.object({ id });
 
 export const listUsersSchema = z.strictObject({
   ...paginationShape,

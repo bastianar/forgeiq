@@ -18,8 +18,9 @@ async function csrfHeaders() {
 }
 
 /** Sends a CSRF-protected request, fetching a fresh token once if it was rejected. */
-async function withCsrf<T>(url: string): Promise<T> {
-  const post = async () => apiRequest<T>({ method: 'POST', url, headers: await csrfHeaders() });
+async function withCsrf<T>(url: string, options: { retried?: boolean } = {}): Promise<T> {
+  const post = async () =>
+    apiRequest<T>({ ...options, method: 'POST', url, headers: await csrfHeaders() });
   try {
     return await post();
   } catch (error) {
@@ -35,10 +36,14 @@ function acrossTabs<T>(task: () => Promise<T>): Promise<T> {
   return locks ? (locks.request('forgeiq-refresh', task) as Promise<T>) : task();
 }
 
+async function renew(): Promise<void> {
+  const session = await withCsrf<Session>('/auth/refresh');
+  useAuthStore.getState().signIn(session.user, session.accessToken);
+}
+
 async function refresh(): Promise<boolean> {
   try {
-    const session = await acrossTabs(() => withCsrf<Session>('/auth/refresh'));
-    useAuthStore.getState().signIn(session.user, session.accessToken);
+    await acrossTabs(renew);
     return true;
   } catch (error) {
     if (toApiError(error).status === 401) return false;
@@ -73,12 +78,21 @@ export async function login(email: string, password: string): Promise<void> {
 }
 
 export async function logout(): Promise<void> {
-  try {
-    await withCsrf<null>('/auth/logout');
-  } catch (error) {
-    // 401 means there is no session left to revoke. Anything else is reported.
-    if (toApiError(error).status !== 401) throw error;
-  }
+  // Holding the refresh lock stops another tab rotating the token mid-logout.
+  await acrossTabs(async () => {
+    // `retried` keeps the interceptor from asking for the lock we already hold.
+    const end = () => withCsrf<null>('/auth/logout', { retried: true });
+    try {
+      await end().catch(async (error: unknown) => {
+        if (toApiError(error).status !== 401) throw error;
+        await renew();
+        await end();
+      });
+    } catch (error) {
+      // 401 means there is no session left to revoke. Anything else is reported.
+      if (toApiError(error).status !== 401) throw error;
+    }
+  });
   csrfToken = null;
   useAuthStore.getState().signOut('logout');
 }
@@ -126,7 +140,12 @@ http.interceptors.response.use(undefined, async (error: unknown) => {
   if (PUBLIC_PATHS.includes(request.url ?? '')) throw error;
 
   request.retried = true;
-  if (await refreshSession()) return http.request(request);
-  useAuthStore.getState().signOut('expired');
-  throw error;
+  const sender = useAuthStore.getState().user?.id;
+  if (!(await refreshSession())) {
+    useAuthStore.getState().signOut('expired');
+    throw error;
+  }
+  // Another tab may have signed in as someone else; never replay across accounts.
+  if (useAuthStore.getState().user?.id !== sender) throw error;
+  return http.request(request);
 });

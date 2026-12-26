@@ -57,6 +57,7 @@ Railway or Render configuration (adjust to actual scripts):
 - Build command: project-defined production build.
 - Start command: project-defined production start.
 - Configure port binding using the host-provided `PORT` where required.
+- Set `TRUST_PROXY` to the number of reverse proxies in front of the API (usually `1` on Railway or Render). Left at `0`, all clients share the proxy address for rate limiting and audit records. Verify the recorded client IP after deployment.
 
 Provide `GET /api/v1/health` for health checks. It should report application readiness and safe dependency status without exposing credentials, connection strings, or internal diagnostics.
 

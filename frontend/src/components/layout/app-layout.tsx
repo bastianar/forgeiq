@@ -109,7 +109,8 @@ export function AppLayout() {
         </header>
         <main id="content" tabIndex={-1} aria-busy={loading} className="flex-1 p-4 lg:p-8">
           <FormError error={logoutError} />
-          <Outlet />
+          {/* Remounts the page if the account changes, discarding its form state. */}
+          <Outlet key={user?.id} />
         </main>
       </div>
     </div>

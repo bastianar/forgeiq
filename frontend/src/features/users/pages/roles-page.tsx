@@ -95,7 +95,11 @@ function PermissionEditor({ role, catalogue }: { role: Role; catalogue: string[]
 }
 
 export function Component() {
-  const roles = useQuery({ queryKey: queryKeys.list('users', 'roles'), queryFn: fetchRoles });
+  const roles = useQuery({
+    queryKey: queryKeys.list('users', 'roles'),
+    queryFn: fetchRoles,
+    refetchOnMount: 'always',
+  });
   const [roleId, setRoleId] = useState('');
   const role = roles.data?.find((candidate) => candidate.id === roleId) ?? roles.data?.[0];
   // Super Admin holds every key, so it doubles as the permission catalogue.
@@ -127,7 +131,12 @@ export function Component() {
               ))}
             </select>
           </label>
-          <PermissionEditor key={role.id} role={role} catalogue={catalogue} />
+          {/* Resets the checkboxes when the stored permissions change. */}
+          <PermissionEditor
+            key={`${role.id}:${role.permissions.join()}`}
+            role={role}
+            catalogue={catalogue}
+          />
         </div>
       )}
     </>

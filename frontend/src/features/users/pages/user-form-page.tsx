@@ -43,10 +43,12 @@ function UserForm({ user, roles }: { user?: User; roles: Role[] }) {
   const {
     register,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, dirtyFields },
   } = useForm({
     resolver: zodResolver(user ? editSchema : createSchema),
-    defaultValues: {
+    // Follows refetched data while keeping fields the administrator has edited.
+    resetOptions: { keepDirtyValues: true },
+    values: {
       fullName: user?.fullName ?? '',
       email: user?.email ?? '',
       roleIds: user?.roles.map((role) => role.id) ?? [],
@@ -72,8 +74,13 @@ function UserForm({ user, roles }: { user?: User; roles: Role[] }) {
         const created = await createUser({ ...values, roleIds, password });
         void navigate(`/users/${created.id}`, { replace: true });
       } else {
-        // Your own roles cannot be changed, so they are not sent.
-        await updateUser(user.id, isSelf ? values : { ...values, roleIds });
+        // Only edited fields are sent, so stale values cannot undo another change.
+        const changes = {
+          ...(dirtyFields.fullName && { fullName: values.fullName }),
+          ...(dirtyFields.email && { email: values.email }),
+          ...(dirtyFields.roleIds && !isSelf && { roleIds }),
+        };
+        if (Object.keys(changes).length > 0) await updateUser(user.id, changes);
       }
     }),
   );
@@ -167,6 +174,7 @@ export function Component() {
     queryKey: queryKeys.list('users', 'detail', { id }),
     queryFn: () => fetchUser(id!),
     enabled: id !== undefined,
+    refetchOnMount: 'always',
   });
   const failed = roles.error ?? user.error;
 

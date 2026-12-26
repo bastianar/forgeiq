@@ -52,6 +52,23 @@ describe('users', () => {
     expect(api.count('POST /users')).toBe(0);
   });
 
+  it('sends only the fields that were edited', async () => {
+    const api = fakeApi({
+      'GET /roles': () => ({ data: roles }),
+      'GET /users/u2': () => ({ data: user }),
+      'PATCH /users/u2': () => ({ data: user }),
+    });
+    renderAt('/users/u2');
+
+    fireEvent.change(await screen.findByLabelText(/^Full name/), { target: { value: 'Dewi L' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(api.count('PATCH /users/u2')).toBe(1));
+    expect(api.calls.find((c) => c.key === 'PATCH /users/u2')!.request.data).toBe(
+      '{"fullName":"Dewi L"}',
+    );
+  });
+
   it('asks before deactivating', async () => {
     const api = fakeApi({
       'GET /roles': () => ({ data: roles }),
