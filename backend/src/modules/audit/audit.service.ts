@@ -2,10 +2,23 @@ import type { Request } from 'express';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { DbClient } from '../../shared/db/prisma.js';
 
+export const AUDIT_MODULES = [
+  'auth',
+  'users',
+  'employees',
+  'inventory',
+  'production',
+  'maintenance',
+  'quality',
+  'procurement',
+] as const;
+
+export type AuditModule = (typeof AUDIT_MODULES)[number];
+
 export interface AuditEntry {
   userId: string | null;
   action: string;
-  module: 'auth' | 'users';
+  module: AuditModule;
   entityType: string;
   entityId?: string | null;
   previousValue?: Prisma.InputJsonValue;

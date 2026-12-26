@@ -1,6 +1,6 @@
 # ForgeIQ — API Specification
 
-**Version:** 1.4  
+**Version:** 1.5  
 **Status:** Approved API contract baseline
 **Base URL:** `/api/v1`  
 **Protocol:** HTTPS REST JSON  
@@ -83,6 +83,15 @@ Use granular keys:
 
 The default role mapping is defined in `PRD.md` and must be seeded as exact permission keys. `inventory.adjust`, `inventory.reclassify`, and `inventory.manage_master` are Super Admin-only by default. `production.manage_master` defaults to Super Admin and Production Manager. QC disposition uses the QC workflow and `quality.inspect`; production output staging uses the production workflow and its production permission, not the generic inventory reclassification endpoint. Warehouse Staff receives `inventory.read`, `inventory.stock_in`, `inventory.stock_out`, and `inventory.transfer`, plus `procurement.request`, `procurement.read`, and `procurement.receive`, but not adjustment/reclassification. Department roles granted `procurement.request` can create and view only their own requisitions; Procurement Staff manages all requisitions/POs but does not confirm physical Goods Receipts; Warehouse Staff receives and confirms them. Every protected endpoint checks permission on the server.
 
+### Master data conventions
+Applies to departments, employees, shifts, products, materials, warehouses, production lines, machines, defect categories, and suppliers.
+- Each has list, `GET /:id` (the resource's read permission), `POST`, and `PATCH /:id`. There is no `DELETE`. `PATCH` rejects unknown fields.
+- List query: `page`, `limit` (max 100), `search`, `sortBy`, `sortOrder`, and where the record has them `isActive`, `itemType`, `severity`, `status`, `productionLineId`, `departmentId`, `employmentStatus`.
+- Business codes are stored in upper case. Department, shift, and defect category names are unique regardless of letter case.
+- Decimals are accepted as numbers or strings and returned as strings. Dates are `YYYY-MM-DD` (1900-01-01 or later); shift times are `HH:MM`. A shift whose end is before its start crosses midnight.
+- A record that references a department, product, material, or production line may only newly reference an active one; existing references stay editable.
+- A material's `itemType` is fixed at creation. A machine is created `OPERATIONAL` or `IDLE` and its installation date cannot be in the future.
+
 ## 4. Dashboard
 | Method | Endpoint | Permission |
 |---|---|---|
@@ -130,6 +139,8 @@ Accept date range and authorized dimension filters where relevant. KPI definitio
 | POST | `/production/boms/:id/versions` | `production.manage_master` |
 
 Production order creation requires `productId`, `bomId`, `productionLineId`, `outputWarehouseId`, target quantity, planned dates, and priority. Planning validates that the output warehouse is active, validates BOM and stock, then reserves material and allocates the order across confirmed line/shift schedules. Schedule creation/update validates line, shift, work date, start/end, explicit non-overlapping exclusion intervals contained within the schedule, and overlap against every confirmed schedule on the same line (not only the same shift). A confirmed schedule may be cancelled only before production starts and after all allocations are reassigned. Order planning requires one or more schedule allocations whose planned quantities sum to the order target; each schedule allocation must respect line capacity. Starting validates order, schedule, and line readiness. Recording output creates batch/result records (each result references the allocated line-shift schedule) and posts product quantity to WORK_IN_PROGRESS in the order's `outputWarehouseId` through the production service. Consumption reduces AVAILABLE on-hand and outstanding reservation atomically. Completing an order does not bypass QC. Completion releases all outstanding reservations of the order in the same transaction; consumption is accepted only while the order is `IN_PROGRESS`. A BOM referenced by any production order cannot have its items changed; create a new version instead.
+
+A BOM `POST` takes `productId`, optional `description` and `isActive`, and `items` (`materialId`, `quantityRequired` > 0, `wastePercentage` >= 0), each material once. It creates version 1 and is refused if the product already has a BOM. `POST /:id/versions` takes the same fields without `productId` and numbers the next version; earlier versions keep their status, so several may be active. `PATCH` may replace the items until a production order references the BOM.
 
 ## 6. Inventory
 | Method | Endpoint | Permission |
@@ -247,6 +258,8 @@ CRUD endpoints:
 
 Reads require `employees.read`; create/update/deactivate and assignment changes require `employees.manage`. Employees, departments, and shifts are never hard-deleted; shift assignments may be removed, with an audit record. Validate department and employee references and prevent overlapping/conflicting assignments under the v1 one-shift-per-day rule.
 
+`/employee-shift-assignments` supports list (filters `employeeId`, `shiftId`, `dateFrom`, `dateTo`, `search`), `POST`, `PATCH /:id` (`shiftId`, `workDate`), and `DELETE /:id`. Only an `ACTIVE` employee can be assigned or have an assignment changed. An employee is deactivated through `employmentStatus`.
+
 ## 11. Reports and Analytics
 GET endpoints:
 - `/reports/production`
@@ -289,6 +302,8 @@ Notifications are user-scoped; a user cannot read or update another user's notif
 - PATCH `/users/:id` — `users.manage`.
 - GET `/roles` — `users.manage`.
 - PATCH `/roles/:id/permissions` — `users.manage`; only documented permission keys may be assigned.
+
+`POST` and `PATCH /users` accept an optional `employeeId` (`null` unlinks). It must be an `ACTIVE` employee not linked to another account.
 
 Users cannot grant permissions they do not hold; changes to roles/permissions are audited.
 
