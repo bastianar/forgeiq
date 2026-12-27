@@ -13,6 +13,7 @@ const USABLE = {
   products: Prisma.sql`is_active`,
   materials: Prisma.sql`is_active`,
   production_lines: Prisma.sql`is_active`,
+  warehouses: Prisma.sql`is_active`,
 };
 
 /**

@@ -44,6 +44,11 @@ export const NAVIGATION: NavSection[] = [
     label: 'Inventory',
     icon: Boxes,
     items: [
+      { label: 'Overview', to: '/inventory', permission: 'inventory.read' },
+      { label: 'Balances', to: '/inventory/balances', permission: 'inventory.read' },
+      { label: 'Transactions', to: '/inventory/transactions', permission: 'inventory.read' },
+      { label: 'Reservations', to: '/inventory/reservations', permission: 'inventory.read' },
+      { label: 'Stock operations', to: '/inventory/operations', permission: 'inventory.read' },
       { label: 'Products', to: '/inventory/products', permission: 'inventory.read' },
       { label: 'Materials', to: '/inventory/materials', permission: 'inventory.read' },
       { label: 'Warehouses', to: '/inventory/warehouses', permission: 'inventory.read' },

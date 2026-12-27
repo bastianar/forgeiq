@@ -18,10 +18,11 @@ model User {
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  employee      Employee?      @relation(fields: [employeeId], references: [id])
+  employee      Employee?              @relation(fields: [employeeId], references: [id])
   roles         UserRole[]
   refreshTokens RefreshToken[]
   auditLogs     AuditLog[]
+  stockEntries  InventoryTransaction[]
 
   @@map("users")
 }
@@ -231,8 +232,11 @@ model InventoryItem {
   itemType   InventoryItemType @map("item_type")
   createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  material Material? @relation(fields: [materialId], references: [id])
-  product  Product?  @relation(fields: [productId], references: [id])
+  material     Material?              @relation(fields: [materialId], references: [id])
+  product      Product?               @relation(fields: [productId], references: [id])
+  balances     InventoryBalance[]
+  transactions InventoryTransaction[]
+  reservations InventoryReservation[]
 
   @@map("inventory_items")
 }
@@ -289,6 +293,10 @@ model Warehouse {
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  balances     InventoryBalance[]
+  transactions InventoryTransaction[]
+  reservations InventoryReservation[]
+
   @@map("warehouses")
 }
 
@@ -332,4 +340,97 @@ model DefectCategory {
   isActive    Boolean        @default(true) @map("is_active")
 
   @@map("defect_categories")
+}
+
+enum InventoryStatus {
+  AVAILABLE
+  WORK_IN_PROGRESS
+  QC_HOLD
+  QUARANTINED
+  REWORK
+}
+
+enum InventoryTransactionType {
+  STOCK_IN
+  STOCK_OUT
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  TRANSFER_IN
+  TRANSFER_OUT
+  PRODUCTION_CONSUMPTION
+  PRODUCTION_OUTPUT
+  GOODS_RECEIPT
+  STATUS_RECLASSIFICATION
+}
+
+enum ReservationStatus {
+  ACTIVE
+  PARTIALLY_CONSUMED
+  CONSUMED
+  RELEASED
+}
+
+/// Current projection of the ledger.
+model InventoryBalance {
+  id               String          @id @default(uuid()) @db.Uuid
+  inventoryItemId  String          @map("inventory_item_id") @db.Uuid
+  warehouseId      String          @map("warehouse_id") @db.Uuid
+  status           InventoryStatus
+  quantityOnHand   Decimal         @default(0) @map("quantity_on_hand") @db.Decimal(18, 4)
+  quantityReserved Decimal         @default(0) @map("quantity_reserved") @db.Decimal(18, 4)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  item      InventoryItem @relation(fields: [inventoryItemId], references: [id])
+  warehouse Warehouse     @relation(fields: [warehouseId], references: [id])
+
+  @@unique([inventoryItemId, warehouseId, status])
+  @@map("inventory_balances")
+}
+
+/// Append-only; the database rejects updates and deletes.
+model InventoryTransaction {
+  id              String                   @id @default(uuid()) @db.Uuid
+  inventoryItemId String                   @map("inventory_item_id") @db.Uuid
+  warehouseId     String                   @map("warehouse_id") @db.Uuid
+  transactionType InventoryTransactionType @map("transaction_type")
+  quantity        Decimal                  @db.Decimal(18, 4)
+  fromStatus      InventoryStatus?         @map("from_status")
+  toStatus        InventoryStatus?         @map("to_status")
+  referenceType   String                   @map("reference_type")
+  referenceId     String?                  @map("reference_id") @db.Uuid
+  transferGroupId String?                  @map("transfer_group_id") @db.Uuid
+  idempotencyKey  String?                  @unique @map("idempotency_key") @db.VarChar(100)
+  notes           String?
+  createdById     String                   @map("created_by") @db.Uuid
+  createdAt       DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  item      InventoryItem @relation(fields: [inventoryItemId], references: [id])
+  warehouse Warehouse     @relation(fields: [warehouseId], references: [id])
+  createdBy User          @relation(fields: [createdById], references: [id])
+
+  @@index([createdAt])
+  @@index([referenceType, referenceId])
+  @@index([inventoryItemId])
+  @@map("inventory_transactions")
+}
+
+model InventoryReservation {
+  id                String            @id @default(uuid()) @db.Uuid
+  inventoryItemId   String            @map("inventory_item_id") @db.Uuid
+  warehouseId       String            @map("warehouse_id") @db.Uuid
+  /// Foreign key to production_orders is added with that table in Phase 6.
+  productionOrderId String            @map("production_order_id") @db.Uuid
+  reservedQuantity  Decimal           @map("reserved_quantity") @db.Decimal(18, 4)
+  consumedQuantity  Decimal           @default(0) @map("consumed_quantity") @db.Decimal(18, 4)
+  releasedQuantity  Decimal           @default(0) @map("released_quantity") @db.Decimal(18, 4)
+  status            ReservationStatus @default(ACTIVE)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  item      InventoryItem @relation(fields: [inventoryItemId], references: [id])
+  warehouse Warehouse     @relation(fields: [warehouseId], references: [id])
+
+  @@unique([inventoryItemId, warehouseId, productionOrderId])
+  @@index([productionOrderId, status])
+  @@map("inventory_reservations")
 }

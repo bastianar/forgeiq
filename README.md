@@ -1,6 +1,6 @@
 # ForgeIQ Documentation
 
-**Package version:** 1.4.3  
+**Package version:** 1.4.4  
 **Status:** Approved documentation and implementation-planning baseline
 
 **Transforming Manufacturing Data into Intelligent Decisions.**
@@ -20,7 +20,7 @@ cd backend
 npm ci
 npm run db:deploy    # apply migrations
 npm run db:seed      # roles, permissions and the first Super Admin (safe to repeat)
-npm run db:seed:demo # optional synthetic master data; needs SEED_DEMO_PASSWORD, never in production
+npm run db:seed:demo # optional synthetic master data and stock history; needs SEED_DEMO_PASSWORD, never in production
 npm run dev          # http://localhost:5000 (health check: /api/v1/health)
 
 # Frontend (second terminal)
@@ -60,7 +60,7 @@ Extra checks: `npm run prisma:validate` and `npm run db:check-drift` in `backend
 The package contains exactly these 14 Markdown files. When extracted for the project, keep them at the repository root as shown in `DEVELOPMENT_RULES.md`.
 
 ## Important project constraints
-- The repository contains the documentation and the application code. Phases 0 (tooling), 1 (application shell), 2 (authentication, roles, user administration, audit log) and 3 (master data and organization) are implemented; transactions such as production orders and stock movements do not exist yet.
+- The repository contains the documentation and the application code. Phases 0 (tooling), 1 (application shell), 2 (authentication, roles, user administration, audit log), 3 (master data and organization) and 4 (inventory ledger) are implemented; procurement, production, quality and maintenance transactions do not exist yet.
 - Synthetic data is used for the portfolio demonstration.
 - Backend business rules and RBAC are authoritative.
 - Inventory movements use a ledger and transactional balance updates.

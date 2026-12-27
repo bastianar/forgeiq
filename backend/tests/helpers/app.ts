@@ -28,7 +28,7 @@ export async function resetDatabase(): Promise<void> {
   await db.$executeRaw`TRUNCATE audit_logs, refresh_tokens, user_roles, role_permissions, users, roles, permissions,
     employee_shift_assignments, employees, departments, shifts, bom_items, bom_headers,
     inventory_items, products, materials, machines, production_lines, warehouses, suppliers,
-    defect_categories`;
+    defect_categories, inventory_balances, inventory_transactions, inventory_reservations`;
   await seedIdentity(db);
 }
 
