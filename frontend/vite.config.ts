@@ -5,6 +5,8 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Same-origin API calls in development; CORS arrives with Phase 2.
+  server: { proxy: { '/api': 'http://localhost:5000' } },
   resolve: { alias: { '@': resolve(import.meta.dirname, './src') } },
   test: {
     environment: 'jsdom',

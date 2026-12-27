@@ -1,6 +1,6 @@
 # ForgeIQ — API Specification
 
-**Version:** 1.3  
+**Version:** 1.6  
 **Status:** Approved API contract baseline
 **Base URL:** `/api/v1`  
 **Protocol:** HTTPS REST JSON  
@@ -57,13 +57,14 @@
 | Method | Endpoint | Permission | Purpose |
 |---|---|---|---|
 | POST | `/auth/login` | Public, rate-limited | Authenticate |
+| GET | `/auth/csrf` | Public | Return the CSRF token and set the CSRF cookie |
 | POST | `/auth/refresh` | Refresh cookie | Rotate/refresh session |
 | POST | `/auth/logout` | Authenticated | Revoke refresh session |
 | GET | `/auth/me` | Authenticated | Current user, roles, permissions |
 | PATCH | `/auth/me` | Authenticated | Update allowed profile fields |
 | PATCH | `/auth/change-password` | Authenticated | Change password |
 
-Login response includes user ID, full name, email, roles, permissions, and a short-lived access token. Keep the access token in frontend memory; do not persist it in localStorage/sessionStorage. Refresh token is not returned in JSON; it is set as an HttpOnly cookie and stored hashed server-side. Set `Secure` in deployed environments, `Path=/api/v1/auth` so both refresh and logout receive the cookie, and `SameSite=Lax` for same-site deployments; use `SameSite=None; Secure` only when cross-site cookies are required. For cookie-authenticated refresh/logout, use a double-submit CSRF token (non-HttpOnly CSRF cookie scoped to `/api/v1/auth` plus matching `X-CSRF-Token` header) and validate Origin/Referer against the configured allowlist. Rotate refresh tokens on refresh and revoke the previous token. Do not reveal whether an email exists in failed login messages.
+Login response includes user ID, full name, email, roles, permissions, and a short-lived access token. Keep the access token in frontend memory; do not persist it in localStorage/sessionStorage. Refresh token is not returned in JSON; it is set as an HttpOnly cookie and stored hashed server-side. Set `Secure` in deployed environments, `Path=/api/v1/auth` so both refresh and logout receive the cookie, and `SameSite=Lax` for same-site deployments; use `SameSite=None; Secure` only when cross-site cookies are required. For cookie-authenticated refresh/logout, use a double-submit CSRF token (non-HttpOnly CSRF cookie scoped to `/api/v1/auth` plus matching `X-CSRF-Token` header) and validate Origin/Referer against the configured allowlist. Because the application pages cannot read a cookie scoped to `/api/v1/auth`, the client obtains the value from `GET /auth/csrf` (response `data.csrfToken`), keeps it in memory, and sends it in the header; the CORS allowlist prevents other origins from reading that response. Rotate refresh tokens on refresh and revoke the previous token. Do not reveal whether an email exists in failed login messages.
 
 ## 3. Permission Catalogue
 Use granular keys:
@@ -81,6 +82,15 @@ Use granular keys:
 - `audit.read`
 
 The default role mapping is defined in `PRD.md` and must be seeded as exact permission keys. `inventory.adjust`, `inventory.reclassify`, and `inventory.manage_master` are Super Admin-only by default. `production.manage_master` defaults to Super Admin and Production Manager. QC disposition uses the QC workflow and `quality.inspect`; production output staging uses the production workflow and its production permission, not the generic inventory reclassification endpoint. Warehouse Staff receives `inventory.read`, `inventory.stock_in`, `inventory.stock_out`, and `inventory.transfer`, plus `procurement.request`, `procurement.read`, and `procurement.receive`, but not adjustment/reclassification. Department roles granted `procurement.request` can create and view only their own requisitions; Procurement Staff manages all requisitions/POs but does not confirm physical Goods Receipts; Warehouse Staff receives and confirms them. Every protected endpoint checks permission on the server.
+
+### Master data conventions
+Applies to departments, employees, shifts, products, materials, warehouses, production lines, machines, defect categories, and suppliers.
+- Each has list, `GET /:id` (the resource's read permission), `POST`, and `PATCH /:id`. There is no `DELETE`. `PATCH` rejects unknown fields.
+- List query: `page`, `limit` (max 100), `search`, `sortBy`, `sortOrder`, and where the record has them `isActive`, `itemType`, `severity`, `status`, `productionLineId`, `departmentId`, `employmentStatus`.
+- Business codes are stored in upper case. Department, shift, and defect category names are unique regardless of letter case.
+- Decimals are accepted as numbers or strings and returned as strings. Dates are `YYYY-MM-DD` (1900-01-01 or later); shift times are `HH:MM`. A shift whose end is before its start crosses midnight.
+- A record that references a department, product, material, or production line may only newly reference an active one; existing references stay editable.
+- A material's `itemType` is fixed at creation. A machine is created `OPERATIONAL` or `IDLE` and its installation date cannot be in the future.
 
 ## 4. Dashboard
 | Method | Endpoint | Permission |
@@ -130,6 +140,8 @@ Accept date range and authorized dimension filters where relevant. KPI definitio
 
 Production order creation requires `productId`, `bomId`, `productionLineId`, `outputWarehouseId`, target quantity, planned dates, and priority. Planning validates that the output warehouse is active, validates BOM and stock, then reserves material and allocates the order across confirmed line/shift schedules. Schedule creation/update validates line, shift, work date, start/end, explicit non-overlapping exclusion intervals contained within the schedule, and overlap against every confirmed schedule on the same line (not only the same shift). A confirmed schedule may be cancelled only before production starts and after all allocations are reassigned. Order planning requires one or more schedule allocations whose planned quantities sum to the order target; each schedule allocation must respect line capacity. Starting validates order, schedule, and line readiness. Recording output creates batch/result records (each result references the allocated line-shift schedule) and posts product quantity to WORK_IN_PROGRESS in the order's `outputWarehouseId` through the production service. Consumption reduces AVAILABLE on-hand and outstanding reservation atomically. Completing an order does not bypass QC. Completion releases all outstanding reservations of the order in the same transaction; consumption is accepted only while the order is `IN_PROGRESS`. A BOM referenced by any production order cannot have its items changed; create a new version instead.
 
+A BOM `POST` takes `productId`, optional `description` and `isActive`, and `items` (`materialId`, `quantityRequired` > 0, `wastePercentage` >= 0), each material once. It creates version 1 and is refused if the product already has a BOM. `POST /:id/versions` takes the same fields without `productId` and numbers the next version; earlier versions keep their status, so several may be active. `PATCH` may replace the items until a production order references the BOM.
+
 ## 6. Inventory
 | Method | Endpoint | Permission |
 |---|---|---|
@@ -154,6 +166,17 @@ Production order creation requires `productId`, `bomId`, `productionLineId`, `ou
 | PATCH | `/inventory/warehouses/:id` | `inventory.manage_master` |
 
 Master data has no hard-delete endpoint; deactivate with `isActive: false` through PATCH. Creating a material (`itemType` `RAW_MATERIAL` or `COMPONENT`) or product also creates its `inventory_items` row in the same transaction.
+
+Conventions for the inventory endpoints:
+- Every stock `POST` requires `itemId`, `quantity` (positive, at most 4 decimals), and `idempotencyKey` (8–100 characters). Repeating a request with the same key by the same user returns the original entries with `200` and `replayed: true`; the same key with different content returns `409 IDEMPOTENCY_CONFLICT`.
+- Stock-in and stock-out take `warehouseId` and optional `notes`. Adjustments take `warehouseId`, `direction` (`IN` or `OUT`), `status`, and `reason`. Transfers take `fromWarehouseId`, `toWarehouseId`, `status`, and optional `notes`. Reclassifications take `warehouseId`, `fromStatus`, `toStatus`, `reason`, and optional `referenceType`/`referenceId`.
+- A deactivated item or warehouse cannot receive new stock (stock-in, adjustment in, or transfer destination). Stock it already holds can be issued, moved out, adjusted out, and reclassified.
+- Insufficient stock returns `409 INSUFFICIENT_STOCK` with `required` and `available`.
+- `GET /inventory/items` lists stock totals per item (filters `search`, `itemType`, `lowStock`). `GET /inventory/summary` returns stock value in IDR, value by warehouse and status, and the low-stock count.
+- `GET /inventory/transactions` filters `itemId`, `warehouseId`, `type`, `dateFrom`, `dateTo` (Asia/Jakarta days), `search`, `sortOrder`. `GET /inventory/reservations` filters `itemId`, `warehouseId`, `status`.
+- If a request cannot get its turn on a busy balance, nothing changes and it returns `409 INVENTORY_STATUS_CONFLICT`; send it again with the same key.
+- The stock operations screen reads quantities as it displays them (`1.500,25`); the API takes plain decimals (`1500.25`).
+- Reservations have no write endpoint; the production workflow creates, consumes, and releases them.
 
 Balances are keyed by inventory item, warehouse, and status: `AVAILABLE`, `WORK_IN_PROGRESS`, `QC_HOLD`, `QUARANTINED`, or `REWORK`. `GET /inventory/balances` supports filters `warehouseId`, `itemId`, and `status`. Each balance response includes `quantityOnHand`, `quantityReserved`, and `quantityAvailable`; `quantityAvailable` is nonzero only for `AVAILABLE` and equals on-hand minus reserved. Only `AVAILABLE` stock can be reserved or issued.
 
@@ -246,6 +269,8 @@ CRUD endpoints:
 
 Reads require `employees.read`; create/update/deactivate and assignment changes require `employees.manage`. Employees, departments, and shifts are never hard-deleted; shift assignments may be removed, with an audit record. Validate department and employee references and prevent overlapping/conflicting assignments under the v1 one-shift-per-day rule.
 
+`/employee-shift-assignments` supports list (filters `employeeId`, `shiftId`, `dateFrom`, `dateTo`, `search`), `POST`, `PATCH /:id` (`shiftId`, `workDate`), and `DELETE /:id`. Only an `ACTIVE` employee can be assigned or have an assignment changed. An employee is deactivated through `employmentStatus`.
+
 ## 11. Reports and Analytics
 GET endpoints:
 - `/reports/production`
@@ -288,6 +313,8 @@ Notifications are user-scoped; a user cannot read or update another user's notif
 - PATCH `/users/:id` — `users.manage`.
 - GET `/roles` — `users.manage`.
 - PATCH `/roles/:id/permissions` — `users.manage`; only documented permission keys may be assigned.
+
+`POST` and `PATCH /users` accept an optional `employeeId` (`null` unlinks). It must be an `ACTIVE` employee not linked to another account.
 
 Users cannot grant permissions they do not hold; changes to roles/permissions are audited.
 

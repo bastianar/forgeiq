@@ -1,0 +1,151 @@
+import type { RouteObject } from 'react-router';
+import { LoadingState } from '@/components/feedback/states';
+import { AppLayout } from '@/components/layout/app-layout';
+import { RequireAuth, RequirePermission } from '@/features/auth/components/guards';
+import { BOMS, RESOURCES, type ResourceConfig } from '@/features/master-data/resources';
+import { NotFoundPage, RouteErrorPage } from '@/routes/error-pages';
+
+const guarded = (permission: string, children: RouteObject[]): RouteObject => ({
+  element: <RequirePermission permission={permission} />,
+  children,
+});
+
+const listPage = (resource: ResourceConfig) => async () => {
+  const { ResourceListPage } = await import('@/features/master-data/pages/resource-list-page');
+  return { Component: () => <ResourceListPage resource={resource} /> };
+};
+const formPage = (resource: ResourceConfig) => async () => {
+  const { ResourceFormPage } = await import('@/features/master-data/pages/resource-form-page');
+  return { Component: () => <ResourceFormPage resource={resource} /> };
+};
+
+/** List, create and detail pages of one master data resource. */
+const resourceRoutes = (
+  resource: ResourceConfig,
+  form: (config: ResourceConfig) => NonNullable<RouteObject['lazy']> = formPage,
+): RouteObject =>
+  guarded(resource.read, [
+    {
+      path: resource.path.slice(1),
+      handle: { crumb: resource.title },
+      children: [
+        { index: true, lazy: listPage(resource) },
+        { path: 'new', handle: { crumb: `New ${resource.singular}` }, lazy: form(resource) },
+        { path: ':id', handle: { crumb: 'Details' }, lazy: form(resource) },
+      ],
+    },
+  ]);
+
+export const routes: RouteObject[] = [
+  {
+    path: '/login',
+    ErrorBoundary: RouteErrorPage,
+    HydrateFallback: () => <LoadingState />,
+    lazy: () => import('@/features/auth/pages/login-page'),
+  },
+  {
+    Component: RequireAuth,
+    ErrorBoundary: RouteErrorPage,
+    HydrateFallback: () => <LoadingState />,
+    children: [
+      {
+        path: '/',
+        Component: AppLayout,
+        handle: { crumb: 'Home' },
+        children: [
+          {
+            // Errors inside a page keep the surrounding layout usable.
+            ErrorBoundary: RouteErrorPage,
+            children: [
+              {
+                index: true,
+                lazy: () => import('@/features/dashboard/pages/dashboard-page'),
+              },
+              {
+                path: 'settings',
+                handle: { crumb: 'Settings' },
+                lazy: () => import('@/features/settings/pages/settings-page'),
+              },
+              guarded('users.manage', [
+                {
+                  path: 'users',
+                  handle: { crumb: 'Users' },
+                  children: [
+                    { index: true, lazy: () => import('@/features/users/pages/users-page') },
+                    {
+                      path: 'new',
+                      handle: { crumb: 'New user' },
+                      lazy: () => import('@/features/users/pages/user-form-page'),
+                    },
+                    {
+                      path: ':id',
+                      handle: { crumb: 'Edit user' },
+                      lazy: () => import('@/features/users/pages/user-form-page'),
+                    },
+                  ],
+                },
+                {
+                  path: 'roles',
+                  handle: { crumb: 'Roles' },
+                  lazy: () => import('@/features/users/pages/roles-page'),
+                },
+              ]),
+              guarded('audit.read', [
+                {
+                  path: 'audit-logs',
+                  handle: { crumb: 'Audit log' },
+                  lazy: () => import('@/features/audit/pages/audit-page'),
+                },
+              ]),
+              ...Object.values(RESOURCES).map((resource) => resourceRoutes(resource)),
+              resourceRoutes(
+                BOMS,
+                () => () => import('@/features/master-data/pages/bom-form-page'),
+              ),
+              guarded('employees.read', [
+                {
+                  path: 'shift-assignments',
+                  handle: { crumb: 'Shift assignments' },
+                  lazy: () => import('@/features/master-data/pages/shift-assignments-page'),
+                },
+              ]),
+              guarded('inventory.read', [
+                {
+                  path: 'inventory',
+                  handle: { crumb: 'Inventory' },
+                  children: [
+                    {
+                      index: true,
+                      lazy: () => import('@/features/inventory/pages/overview-page'),
+                    },
+                  ],
+                },
+                {
+                  path: 'inventory/balances',
+                  handle: { crumb: 'Balances' },
+                  lazy: () => import('@/features/inventory/pages/balances-page'),
+                },
+                {
+                  path: 'inventory/transactions',
+                  handle: { crumb: 'Transactions' },
+                  lazy: () => import('@/features/inventory/pages/transactions-page'),
+                },
+                {
+                  path: 'inventory/reservations',
+                  handle: { crumb: 'Reservations' },
+                  lazy: () => import('@/features/inventory/pages/reservations-page'),
+                },
+                {
+                  path: 'inventory/operations',
+                  handle: { crumb: 'Stock operations' },
+                  lazy: () => import('@/features/inventory/pages/operations-page'),
+                },
+              ]),
+              { path: '*', handle: { crumb: 'Not found' }, Component: NotFoundPage },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+];

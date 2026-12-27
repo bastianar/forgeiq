@@ -1,6 +1,6 @@
 # ForgeIQ Documentation
 
-**Package version:** 1.4.1  
+**Package version:** 1.4.4  
 **Status:** Approved documentation and implementation-planning baseline
 
 **Transforming Manufacturing Data into Intelligent Decisions.**
@@ -9,18 +9,24 @@ This README is the documentation index and project README for ForgeIQ, an AI-pow
 
 ## Getting started
 
-Requirements: Node.js 24 (see `.nvmrc`) and npm. No database or secrets are needed at Phase 0.
+Requirements: Node.js 24 (see `.nvmrc`), npm and PostgreSQL 16.
+
+1. Create two empty databases, for example `forgeiq` and `forgeiq_test`.
+2. Copy `backend/.env.example` to `backend/.env` and set `DATABASE_URL`, `TEST_DATABASE_URL`, both JWT secrets (`openssl rand -base64 48`), `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` (12 characters or more). Never commit `.env`.
 
 ```bash
 # Backend
 cd backend
 npm ci
-npm run dev          # http://localhost:5000 (no endpoints until Phase 1)
+npm run db:deploy    # apply migrations
+npm run db:seed      # roles, permissions and the first Super Admin (safe to repeat)
+npm run db:seed:demo # optional synthetic master data and stock history; needs SEED_DEMO_PASSWORD, never in production
+npm run dev          # http://localhost:5000 (health check: /api/v1/health)
 
 # Frontend (second terminal)
 cd frontend
 npm ci
-npm run dev          # http://localhost:5173
+npm run dev          # http://localhost:5173, sign in with the seeded account
 ```
 
 Checks, run inside `backend/` or `frontend/`:
@@ -29,13 +35,11 @@ Checks, run inside `backend/` or `frontend/`:
 npm run format:check
 npm run lint
 npm run typecheck
-npm test
+npm test             # backend tests erase and rebuild TEST_DATABASE_URL
 npm run build
 ```
 
-Extra checks: `npm run prisma:validate` in `backend/` (downloads Prisma engines on first run), and in `frontend/` `npx playwright install chromium` once, then `npm run test:e2e`.
-
-Optional: copy `.env.example` to `.env` in either folder to override defaults. Never commit `.env`.
+Extra checks: `npm run prisma:validate` and `npm run db:check-drift` in `backend/`. End-to-end tests run in `frontend/` with `npx playwright install chromium` once, then `npm run test:e2e`; they need a migrated, seeded database and the backend variables exported in the shell.
 
 ## Documents
 1. `README.md` — project overview, documentation index, core decisions, and reading order.
@@ -56,7 +60,7 @@ Optional: copy `.env.example` to `.env` in either folder to override defaults. N
 The package contains exactly these 14 Markdown files. When extracted for the project, keep them at the repository root as shown in `DEVELOPMENT_RULES.md`.
 
 ## Important project constraints
-- The repository contains the documentation and the application code. Only Phase 0 (tooling) is implemented; no business feature exists yet.
+- The repository contains the documentation and the application code. Phases 0 (tooling), 1 (application shell), 2 (authentication, roles, user administration, audit log), 3 (master data and organization) and 4 (inventory ledger) are implemented; procurement, production, quality and maintenance transactions do not exist yet.
 - Synthetic data is used for the portfolio demonstration.
 - Backend business rules and RBAC are authoritative.
 - Inventory movements use a ledger and transactional balance updates.
@@ -74,7 +78,7 @@ The package contains exactly these 14 Markdown files. When extracted for the pro
 For a domain task, read the relevant primary document first, then its dependencies and `TESTING_STRATEGY.md`. The numbered list above is the complete package inventory.
 
 ## Status
-Package v1.4.0 (2026-12-24) applies approved business-rule changes: per-domain master data permissions without hard delete; PO submit; `CLOSED_SHORT` and cancellation of unreceived sent POs; reservation release on production completion; separate downtime, work-order completion, and readiness verification; AI role allowlist plus permissions; no self-approval; Inventory Turnover N/A. Changed specification documents are v1.3; `DEPLOYMENT_GUIDE.md` and `DEVELOPMENT_RULES.md` remain v1.2. Package v1.4.1 adds a limited material list for `procurement.request` holders. `AGENTS.md` and `IMPLEMENTATION_ROADMAP.md` were introduced in package v1.3. Package v1.3.1 applies documentation-location, inventory, wording, and cross-reference consistency corrections; it does not change approved business rules. Review assumptions and acceptance criteria before implementation. Any future approved business-rule change must be reflected consistently across all relevant documents.
+Package v1.4.0 (2026-12-24) applies approved business-rule changes: per-domain master data permissions without hard delete; PO submit; `CLOSED_SHORT` and cancellation of unreceived sent POs; reservation release on production completion; separate downtime, work-order completion, and readiness verification; AI role allowlist plus permissions; no self-approval; Inventory Turnover N/A. Changed specification documents are v1.3; `DEPLOYMENT_GUIDE.md` and `DEVELOPMENT_RULES.md` remain v1.2. Package v1.4.1 adds a limited material list for `procurement.request` holders. Package v1.4.3 records the Phase 3 master-data API conventions (`API_SPECIFICATION.md` v1.5). `AGENTS.md` and `IMPLEMENTATION_ROADMAP.md` were introduced in package v1.3. Package v1.3.1 applies documentation-location, inventory, wording, and cross-reference consistency corrections; it does not change approved business rules. Review assumptions and acceptance criteria before implementation. Any future approved business-rule change must be reflected consistently across all relevant documents.
 
 ## AI Coding Assistant Guidelines
 
