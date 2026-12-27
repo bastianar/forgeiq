@@ -1,4 +1,5 @@
 import type { Database } from '../../shared/db/prisma.js';
+import { moveStock } from '../inventory/stock.service.js';
 import { hashPassword } from '../../shared/utils/password.js';
 import { seedIdentity } from '../users/identity.seed.js';
 
@@ -83,6 +84,105 @@ const DEFECTS = [
   { name: 'Weld porosity', severity: 'HIGH' },
   { name: 'Material crack', severity: 'CRITICAL' },
 ] as const;
+
+/**
+ * 500 ledger rows posted through the stock service, so balances reconcile.
+ * Every entry has a fixed idempotency key: running the seed again moves nothing.
+ */
+async function seedStock(db: Database) {
+  const LEDGER_ROWS = 500;
+  const actor = {
+    userId: (await db.user.findUniqueOrThrow({ where: { email: DEMO_USERS[0].email } })).id,
+  };
+  const warehouses = await db.warehouse.findMany();
+  const warehouse = (code: string) => warehouses.find((w) => w.warehouseCode === code)!.id;
+  // Only the seeded codes, in seed order, so later additions change nothing here.
+  const found = await db.inventoryItem.findMany({ include: { material: true, product: true } });
+  const byCode = new Map(
+    found.map((item) => [item.material?.materialCode ?? item.product!.sku, item]),
+  );
+  const items = [
+    ...range(50).map((i) => ({
+      code: `${i < 25 ? 'RM' : 'CP'}-${pad(i + 1)}`,
+      minimum: 100 + (i % 8) * 50,
+      home: 'WH-RM',
+    })),
+    ...range(30).map((i) => ({ code: `PRD-${pad(i + 1)}`, minimum: 100, home: 'WH-FG' })),
+  ].flatMap((entry) => {
+    const item = byCode.get(entry.code);
+    return item ? [{ ...entry, id: item.id, isMaterial: Boolean(item.material) }] : [];
+  });
+  const home = (i: number) => warehouse(items[i]!.home);
+
+  let rows = 0;
+  const post = async (operation: Parameters<typeof moveStock>[2]) => {
+    // Three hours apart from 1 September 2026, plant time.
+    const occurredAt = new Date(Date.parse('2026-09-01T08:00:00+07:00') + rows * 3 * 3_600_000);
+    // An entry that exists is left alone, whatever has been edited since.
+    const done = await db.inventoryTransaction.findUnique({
+      where: { idempotencyKey: operation.idempotencyKey },
+    });
+    if (done) {
+      rows += done.transferGroupId ? 2 : 1;
+      return;
+    }
+    const { transactions } = await moveStock(db, actor, { ...operation, occurredAt });
+    rows += transactions.length;
+  };
+
+  for (const [i, item] of items.entries()) {
+    await post({
+      kind: 'stock-in',
+      itemId: item.id,
+      warehouseId: home(i),
+      // Every tenth material starts below its minimum, to show the low-stock view.
+      quantity: String(item.isMaterial && i % 10 === 0 ? item.minimum - 40 : item.minimum + 120),
+      idempotencyKey: `demo-seed:opening:${item.code}`,
+      notes: 'Opening stock',
+    });
+  }
+
+  for (let step = 0; rows < LEDGER_ROWS; step += 1) {
+    const i = (step * 7) % items.length;
+    const common = {
+      itemId: items[i]!.id,
+      quantity: String(1 + (step % 4)),
+      idempotencyKey: `demo-seed:movement:${step}`,
+    };
+    const kind = step % 6;
+    if (kind === 1) {
+      await post({ kind: 'stock-in', warehouseId: home(i), ...common });
+    } else if (kind === 3 && rows <= LEDGER_ROWS - 2) {
+      await post({
+        kind: 'transfer',
+        fromWarehouseId: home(i),
+        toWarehouseId: warehouse('WH-WIP'),
+        status: 'AVAILABLE',
+        ...common,
+      });
+    } else if (kind === 4 && step % 4 === 0) {
+      await post({
+        kind: 'reclassification',
+        warehouseId: home(i),
+        fromStatus: 'AVAILABLE',
+        toStatus: 'QUARANTINED',
+        notes: 'Damaged packaging',
+        ...common,
+      });
+    } else if (kind === 5) {
+      await post({
+        kind: 'adjustment',
+        warehouseId: home(i),
+        direction: step % 2 ? 'IN' : 'OUT',
+        status: 'AVAILABLE',
+        notes: 'Cycle count correction',
+        ...common,
+      });
+    } else {
+      await post({ kind: 'stock-out', warehouseId: home(i), ...common });
+    }
+  }
+}
 
 export async function seedDemo(db: Database, password: string) {
   await seedIdentity(db);
@@ -244,6 +344,8 @@ export async function seedDemo(db: Database, password: string) {
   });
 
   await db.defectCategory.createMany({ data: [...DEFECTS], skipDuplicates: true });
+
+  await seedStock(db);
 
   await db.supplier.createMany({
     data: range(15).map((i) => ({

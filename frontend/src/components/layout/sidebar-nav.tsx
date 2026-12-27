@@ -43,7 +43,13 @@ export function SidebarNav({ sections, collapsed = false, onNavigate }: SidebarN
                 <ul className={cn('space-y-1', collapsed ? 'sr-only' : 'pl-8')}>
                   {items?.map((item) => (
                     <li key={item.to}>
-                      <NavLink to={item.to} onClick={onNavigate} className={linkClass}>
+                      <NavLink
+                        to={item.to}
+                        // The overview must not stay highlighted on its sibling pages.
+                        end={item.to === '/inventory'}
+                        onClick={onNavigate}
+                        className={linkClass}
+                      >
                         {item.label}
                       </NavLink>
                     </li>

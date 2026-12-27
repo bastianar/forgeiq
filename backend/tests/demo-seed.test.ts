@@ -17,6 +17,7 @@ const counts = async () => ({
   lines: await db.productionLine.count(),
   machines: await db.machine.count(),
   assignments: await db.employeeShiftAssignment.count(),
+  stockEntries: await db.inventoryTransaction.count(),
 });
 
 describe('demo seed', () => {
@@ -36,14 +37,32 @@ describe('demo seed', () => {
       warehouses: 3,
       lines: 4,
       machines: 20,
+      stockEntries: 500,
     });
+    const balances = await db.inventoryBalance.findMany();
 
     await db.product.update({ where: { sku: 'PRD-001' }, data: { name: 'Edited' } });
+    await db.material.update({ where: { materialCode: 'RM-001' }, data: { minimumStock: 1 } });
+    await db.material.create({
+      data: {
+        materialCode: 'RM-000',
+        name: 'Added later',
+        unit: 'kg',
+        unitCost: 1,
+        minimumStock: 0,
+        inventoryItem: { create: { itemType: 'RAW_MATERIAL' } },
+      },
+    });
     await seedDemo(db, PASSWORD);
-    await expect(counts()).resolves.toEqual(first);
+    await expect(counts()).resolves.toEqual({
+      ...first,
+      materials: first.materials + 1,
+      inventoryItems: first.inventoryItems + 1,
+    });
+    await expect(db.inventoryBalance.findMany()).resolves.toEqual(balances);
     await expect(db.product.findUnique({ where: { sku: 'PRD-001' } })).resolves.toMatchObject({
       name: 'Edited',
     });
     await expect(login(newApp(), 'hr@forge.example')).resolves.toBeDefined();
-  }, 60_000);
+  }, 180_000);
 });

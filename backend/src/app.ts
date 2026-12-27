@@ -8,6 +8,7 @@ import { requestLogger } from './middleware/request-logger.js';
 import { auditRouter } from './modules/audit/audit.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { inventoryRouter } from './modules/inventory/inventory.routes.js';
 import { masterDataRouter } from './modules/master-data/master-data.routes.js';
 import { userRouter } from './modules/users/user.routes.js';
 import type { Database } from './shared/db/prisma.js';
@@ -48,6 +49,7 @@ export function createApp({
   app.use('/api/v1/audit-logs', auditRouter(db, env));
   app.use('/api/v1', userRouter(db, env));
   app.use('/api/v1', masterDataRouter(db, env));
+  app.use('/api/v1', inventoryRouter(db, env));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

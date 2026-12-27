@@ -1,6 +1,6 @@
 # ForgeIQ — API Specification
 
-**Version:** 1.5  
+**Version:** 1.6  
 **Status:** Approved API contract baseline
 **Base URL:** `/api/v1`  
 **Protocol:** HTTPS REST JSON  
@@ -166,6 +166,17 @@ A BOM `POST` takes `productId`, optional `description` and `isActive`, and `item
 | PATCH | `/inventory/warehouses/:id` | `inventory.manage_master` |
 
 Master data has no hard-delete endpoint; deactivate with `isActive: false` through PATCH. Creating a material (`itemType` `RAW_MATERIAL` or `COMPONENT`) or product also creates its `inventory_items` row in the same transaction.
+
+Conventions for the inventory endpoints:
+- Every stock `POST` requires `itemId`, `quantity` (positive, at most 4 decimals), and `idempotencyKey` (8–100 characters). Repeating a request with the same key by the same user returns the original entries with `200` and `replayed: true`; the same key with different content returns `409 IDEMPOTENCY_CONFLICT`.
+- Stock-in and stock-out take `warehouseId` and optional `notes`. Adjustments take `warehouseId`, `direction` (`IN` or `OUT`), `status`, and `reason`. Transfers take `fromWarehouseId`, `toWarehouseId`, `status`, and optional `notes`. Reclassifications take `warehouseId`, `fromStatus`, `toStatus`, `reason`, and optional `referenceType`/`referenceId`.
+- A deactivated item or warehouse cannot receive new stock (stock-in, adjustment in, or transfer destination). Stock it already holds can be issued, moved out, adjusted out, and reclassified.
+- Insufficient stock returns `409 INSUFFICIENT_STOCK` with `required` and `available`.
+- `GET /inventory/items` lists stock totals per item (filters `search`, `itemType`, `lowStock`). `GET /inventory/summary` returns stock value in IDR, value by warehouse and status, and the low-stock count.
+- `GET /inventory/transactions` filters `itemId`, `warehouseId`, `type`, `dateFrom`, `dateTo` (Asia/Jakarta days), `search`, `sortOrder`. `GET /inventory/reservations` filters `itemId`, `warehouseId`, `status`.
+- If a request cannot get its turn on a busy balance, nothing changes and it returns `409 INVENTORY_STATUS_CONFLICT`; send it again with the same key.
+- The stock operations screen reads quantities as it displays them (`1.500,25`); the API takes plain decimals (`1500.25`).
+- Reservations have no write endpoint; the production workflow creates, consumes, and releases them.
 
 Balances are keyed by inventory item, warehouse, and status: `AVAILABLE`, `WORK_IN_PROGRESS`, `QC_HOLD`, `QUARANTINED`, or `REWORK`. `GET /inventory/balances` supports filters `warehouseId`, `itemId`, and `status`. Each balance response includes `quantityOnHand`, `quantityReserved`, and `quantityAvailable`; `quantityAvailable` is nonzero only for `AVAILABLE` and equals on-hand minus reserved. Only `AVAILABLE` stock can be reserved or issued.
 

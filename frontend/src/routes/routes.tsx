@@ -109,6 +109,38 @@ export const routes: RouteObject[] = [
                   lazy: () => import('@/features/master-data/pages/shift-assignments-page'),
                 },
               ]),
+              guarded('inventory.read', [
+                {
+                  path: 'inventory',
+                  handle: { crumb: 'Inventory' },
+                  children: [
+                    {
+                      index: true,
+                      lazy: () => import('@/features/inventory/pages/overview-page'),
+                    },
+                  ],
+                },
+                {
+                  path: 'inventory/balances',
+                  handle: { crumb: 'Balances' },
+                  lazy: () => import('@/features/inventory/pages/balances-page'),
+                },
+                {
+                  path: 'inventory/transactions',
+                  handle: { crumb: 'Transactions' },
+                  lazy: () => import('@/features/inventory/pages/transactions-page'),
+                },
+                {
+                  path: 'inventory/reservations',
+                  handle: { crumb: 'Reservations' },
+                  lazy: () => import('@/features/inventory/pages/reservations-page'),
+                },
+                {
+                  path: 'inventory/operations',
+                  handle: { crumb: 'Stock operations' },
+                  lazy: () => import('@/features/inventory/pages/operations-page'),
+                },
+              ]),
               { path: '*', handle: { crumb: 'Not found' }, Component: NotFoundPage },
             ],
           },
