@@ -30,7 +30,10 @@ export async function resetDatabase(): Promise<void> {
     inventory_items, products, materials, machines, production_lines, warehouses, suppliers,
     defect_categories, inventory_balances, inventory_transactions, inventory_reservations,
     goods_receipt_items, goods_receipts, purchase_order_items, purchase_orders, requisition_items,
-    purchase_requisitions`;
+    purchase_requisitions,
+    material_consumptions, production_results, production_batches,
+    production_order_schedule_allocations, production_orders, production_schedule_exclusions,
+    production_line_schedules`;
   await seedIdentity(db);
 }
 
