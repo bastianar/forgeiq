@@ -468,6 +468,12 @@ export function actOnOrder(
           'productionLineId',
           'Production line',
         );
+        // Held until commit, so a schedule cannot change while the order starts.
+        for (const scheduleId of current.allocations
+          .map((x) => x.productionLineScheduleId)
+          .sort()) {
+          await lockRow(tx, 'production_line_schedules', scheduleId);
+        }
         const unconfirmed = await tx.productionOrderScheduleAllocation.count({
           where: { productionOrderId: id, schedule: { status: { not: 'CONFIRMED' } } },
         });
