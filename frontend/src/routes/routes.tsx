@@ -208,6 +208,55 @@ export const routes: RouteObject[] = [
                   },
                 ],
               ),
+              guarded('production.read', [
+                {
+                  path: 'production/orders',
+                  handle: { crumb: 'Production orders' },
+                  lazy: () => import('@/features/production/pages/orders-page'),
+                },
+                {
+                  path: 'production/orders/:id',
+                  handle: { crumb: 'Production order' },
+                  lazy: () => import('@/features/production/pages/order-page'),
+                },
+                {
+                  path: 'production/schedules',
+                  handle: { crumb: 'Line schedules' },
+                  lazy: () => import('@/features/production/pages/schedules-page'),
+                },
+                {
+                  path: 'production/schedules/:id',
+                  handle: { crumb: 'Line schedule' },
+                  lazy: () => import('@/features/production/pages/schedule-page'),
+                },
+                {
+                  path: 'production/batches/:id',
+                  handle: { crumb: 'Batch' },
+                  lazy: () => import('@/features/production/pages/batch-page'),
+                },
+              ]),
+              guarded(
+                ['production.create', 'production.update'],
+                [
+                  {
+                    path: 'production/orders/new',
+                    handle: { crumb: 'New production order' },
+                    lazy: () => import('@/features/production/pages/order-form-page'),
+                  },
+                  {
+                    path: 'production/orders/:id/edit',
+                    handle: { crumb: 'Edit production order' },
+                    lazy: () => import('@/features/production/pages/order-form-page'),
+                  },
+                ],
+              ),
+              guarded('production.plan', [
+                {
+                  path: 'production/schedules/new',
+                  handle: { crumb: 'New schedule' },
+                  lazy: () => import('@/features/production/pages/schedule-form-page'),
+                },
+              ]),
               guarded('procurement.receive', [
                 {
                   path: 'procurement/receipts/new',

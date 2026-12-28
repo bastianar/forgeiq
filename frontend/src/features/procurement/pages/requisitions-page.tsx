@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import { dateTime, humanize } from '@/features/inventory/inventory';
 import { ListView } from '@/features/inventory/list-view';
 import { REQUISITION_STATUSES, type Requisition } from '@/features/procurement/procurement';
-import { Badge, linkClass, RecordLink } from '@/features/procurement/shared';
+import { Badge, linkClass, RecordLink } from '@/components/data-display/record';
 import { useCan } from '@/stores/auth-store';
 
 export function Component() {

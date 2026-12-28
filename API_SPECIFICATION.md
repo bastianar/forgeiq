@@ -120,6 +120,7 @@ Accept date range and authorized dimension filters where relevant. KPI definitio
 | GET | `/production/lines` | `production.read` |
 | GET | `/production/line-schedules` | `production.read` |
 | POST | `/production/line-schedules` | `production.plan` |
+| GET | `/production/line-schedules/:id` | `production.read` |
 | PATCH | `/production/line-schedules/:id` | `production.plan` |
 | GET | `/production/line-schedules/:id/exclusions` | `production.read` |
 | PUT | `/production/line-schedules/:id/exclusions` | `production.plan` |

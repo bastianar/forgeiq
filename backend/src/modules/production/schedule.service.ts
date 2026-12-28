@@ -71,13 +71,14 @@ export async function listSchedules(
   return { rows, totalRecords };
 }
 
-export async function listExclusions(db: Database, scheduleId: string) {
-  const found = await db.productionLineSchedule.findUnique({
-    where: { id: scheduleId },
-    include,
-  });
+export async function getSchedule(db: Database, id: string) {
+  const found = await db.productionLineSchedule.findUnique({ where: { id }, include });
   if (!found) throw notFound('Line schedule');
-  return found.exclusions;
+  return found;
+}
+
+export async function listExclusions(db: Database, scheduleId: string) {
+  return (await getSchedule(db, scheduleId)).exclusions;
 }
 
 function checkTimes(input: { workDate: Date; plannedStartAt: Date; plannedEndAt: Date }): void {

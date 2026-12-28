@@ -256,6 +256,9 @@ export function productionRouter(db: Database, env: Env): Router {
     });
     paged(res, query, result, 'Line schedules');
   });
+  router.get(`${scheduleRoot}/:id`, ...read, validate({ params }), async (_req, res) => {
+    sendSuccess(res, await schedules.getSchedule(db, input(res).params.id), 'Line schedule');
+  });
   router.post(
     scheduleRoot,
     ...may('production.plan'),

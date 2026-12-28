@@ -13,8 +13,8 @@ const DRAFT = 180;
 /** Every completed or running order posts one output and one consumption row. */
 export const PRODUCTION_LEDGER_ROWS = RUNNING * 2;
 
-/** Day 27 is 28 December 2026, where the running orders sit. */
-const FIRST_DAY = Date.parse('2026-12-01');
+/** The running orders end on day 29, 28 December 2026, so nothing has started in the future. */
+const FIRST_DAY = Date.parse('2026-11-29');
 
 const pad = (value: number) => String(value).padStart(3, '0');
 
