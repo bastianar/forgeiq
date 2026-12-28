@@ -156,6 +156,8 @@ Branches:
 - `fix/*`: bug fixes.
 - `docs/*`: documentation.
 
+After each roadmap phase is merged into `develop` and its checks pass, release `develop` to `main` through a pull request, so `main` always shows the latest completed phase. Do not delete `develop`.
+
 Conventional commit prefixes: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `style`. Changes to `main` require review and passing checks.
 
 ## 10. Testing Rules

@@ -153,7 +153,8 @@ export async function writeLedger(
   tx: DbClient,
   actor: Actor,
   movements: Movement[],
-  idempotencyKey: string,
+  /** Null when the caller's own state already prevents a repeat. */
+  idempotencyKey: string | null,
   occurredAt?: Date,
 ) {
   const rows = [];

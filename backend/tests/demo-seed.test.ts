@@ -18,6 +18,9 @@ const counts = async () => ({
   machines: await db.machine.count(),
   assignments: await db.employeeShiftAssignment.count(),
   stockEntries: await db.inventoryTransaction.count(),
+  requisitions: await db.purchaseRequisition.count(),
+  orders: await db.purchaseOrder.count(),
+  receipts: await db.goodsReceipt.count(),
 });
 
 describe('demo seed', () => {
@@ -38,6 +41,9 @@ describe('demo seed', () => {
       lines: 4,
       machines: 20,
       stockEntries: 500,
+      requisitions: 100,
+      orders: 100,
+      receipts: 60,
     });
     const balances = await db.inventoryBalance.findMany();
 

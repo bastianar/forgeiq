@@ -1,5 +1,9 @@
 import type { Database } from '../../shared/db/prisma.js';
 import { moveStock } from '../inventory/stock.service.js';
+import { actOnOrder, createOrder } from '../procurement/order.service.js';
+import { confirmReceipt, createReceipt } from '../procurement/receipt.service.js';
+import { actOnRequisition, createRequisition } from '../procurement/requisition.service.js';
+import { loadUserProfile } from '../users/user-profile.js';
 import { hashPassword } from '../../shared/utils/password.js';
 import { seedIdentity } from '../users/identity.seed.js';
 
@@ -85,12 +89,121 @@ const DEFECTS = [
   { name: 'Material crack', severity: 'CRITICAL' },
 ] as const;
 
+const DEMO_ORDERS = 100;
+/** The 50 seeded materials: raw materials first, then components. */
+const materialCode = (i: number) => `${i < 25 ? 'RM' : 'CP'}-${pad(i + 1)}`;
+
+/**
+ * 100 requisitions and orders in every stage, driven through the services so
+ * that order totals, receipts and stock agree. Existing numbers are skipped.
+ */
+async function seedProcurement(db: Database) {
+  const actor = async (role: (typeof DEMO_USERS)[number]['role']) => {
+    const email = DEMO_USERS.find((user) => user.role === role)!.email;
+    const user = (await db.user.findUniqueOrThrow({ where: { email } })).id;
+    return { userId: user, permissions: (await loadUserProfile(db, user))!.permissions };
+  };
+  const requester = await actor('Production Manager');
+  const buyer = await actor('Procurement Staff');
+  const approver = await actor('Super Admin');
+  const receiver = await actor('Warehouse Staff');
+  const materials = await db.material.findMany({
+    where: { materialCode: { in: range(50).map(materialCode) } },
+    orderBy: { materialCode: 'asc' },
+  });
+  const suppliers = await db.supplier.findMany({
+    where: { supplierCode: { startsWith: 'SUP-' } },
+    orderBy: { supplierCode: 'asc' },
+  });
+  const warehouse = await db.warehouse.findUniqueOrThrow({ where: { warehouseCode: 'WH-RM' } });
+
+  for (const i of range(DEMO_ORDERS)) {
+    const requisitionNumber = `PR-DEMO-${pad(i + 1)}`;
+    if (await db.purchaseRequisition.findUnique({ where: { requisitionNumber } })) continue;
+    const lines = range(1 + (i % 2)).map((n) => {
+      const material = pick(materials, i * 3 + n * 7);
+      return { material, quantity: String(20 + ((i + n) % 5) * 10) };
+    });
+    const requisition = await createRequisition(
+      db,
+      requester,
+      {
+        items: lines.map((line) => ({
+          materialId: line.material.id,
+          requestedQuantity: line.quantity,
+        })),
+      },
+      requisitionNumber,
+    );
+    await actOnRequisition(db, requester, requisition.id, 'submit');
+    await actOnRequisition(db, approver, requisition.id, 'approve');
+
+    const orderDate = new Date(day('2026-09-01').getTime() + i * 86_400_000);
+    const order = await createOrder(
+      db,
+      buyer,
+      {
+        requisitionId: requisition.id,
+        supplierId: pick(suppliers, i).id,
+        orderDate,
+        expectedDeliveryDate: new Date(orderDate.getTime() + 7 * 86_400_000),
+        items: lines.map((line) => ({
+          materialId: line.material.id,
+          orderedQuantity: line.quantity,
+          unitPrice: line.material.unitCost.toString(),
+        })),
+      },
+      `PO-DEMO-${pad(i + 1)}`,
+    );
+
+    // 0 draft, 1 pending, 2 approved, 3 sent, 4 partly received, 5 closed short, else complete.
+    const stage = i % 10;
+    if (stage === 0) continue;
+    await actOnOrder(db, buyer, order.id, 'submit');
+    if (stage === 1) continue;
+    await actOnOrder(db, approver, order.id, 'approve');
+    if (stage === 2) continue;
+    await actOnOrder(db, buyer, order.id, 'send');
+    if (stage === 3) continue;
+
+    const partial = stage === 4 || stage === 5;
+    const receipt = await createReceipt(
+      db,
+      receiver,
+      {
+        purchaseOrderId: order.id,
+        warehouseId: warehouse.id,
+        items: order.items.map((item, n) => {
+          const received = Number(item.orderedQuantity) / (partial ? 2 : 1);
+          const rejected = n === 0 && stage === 6 ? 2 : 0;
+          return {
+            purchaseOrderItemId: item.id,
+            receivedQuantity: String(received),
+            acceptedQuantity: String(received - rejected),
+            rejectedQuantity: String(rejected),
+          };
+        }),
+      },
+      `GR-DEMO-${pad(i + 1)}`,
+    );
+    await confirmReceipt(db, receiver, receipt.id, new Date(orderDate.getTime() + 6 * 86_400_000));
+    if (stage === 5) {
+      await actOnOrder(db, approver, order.id, 'close-short', 'Supplier cannot deliver the rest');
+    }
+  }
+}
+
 /**
  * 500 ledger rows posted through the stock service, so balances reconcile.
  * Every entry has a fixed idempotency key: running the seed again moves nothing.
  */
 async function seedStock(db: Database) {
-  const LEDGER_ROWS = 500;
+  // Goods receipts already posted part of the 500 rows.
+  const LEDGER_ROWS =
+    500 -
+    (await db.inventoryTransaction.count({
+      where: { transactionType: 'GOODS_RECEIPT' },
+    }));
   const actor = {
     userId: (await db.user.findUniqueOrThrow({ where: { email: DEMO_USERS[0].email } })).id,
   };
@@ -103,7 +216,7 @@ async function seedStock(db: Database) {
   );
   const items = [
     ...range(50).map((i) => ({
-      code: `${i < 25 ? 'RM' : 'CP'}-${pad(i + 1)}`,
+      code: materialCode(i),
       minimum: 100 + (i % 8) * 50,
       home: 'WH-RM',
     })),
@@ -345,8 +458,6 @@ export async function seedDemo(db: Database, password: string) {
 
   await db.defectCategory.createMany({ data: [...DEFECTS], skipDuplicates: true });
 
-  await seedStock(db);
-
   await db.supplier.createMany({
     data: range(15).map((i) => ({
       supplierCode: `SUP-${pad(i + 1)}`,
@@ -358,4 +469,7 @@ export async function seedDemo(db: Database, password: string) {
     })),
     skipDuplicates: true,
   });
+
+  await seedProcurement(db);
+  await seedStock(db);
 }
