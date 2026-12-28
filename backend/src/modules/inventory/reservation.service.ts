@@ -114,6 +114,8 @@ export async function consumeReservation(
     quantity: string;
     idempotencyKey: string;
     referenceId: string;
+    /** Set by seeds to date history; requests use the current time. */
+    occurredAt?: Date | undefined;
   },
 ) {
   const quantity = positive(input.quantity);
@@ -165,6 +167,7 @@ export async function consumeReservation(
       },
     ],
     input.idempotencyKey,
+    input.occurredAt,
   );
   const status: ReservationStatus = outstanding(reservation).equals(quantity)
     ? 'CONSUMED'

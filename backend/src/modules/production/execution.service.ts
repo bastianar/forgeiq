@@ -207,6 +207,7 @@ export function recordResult(
         inventoryTransactionId: movement!.id,
         productionDate,
         notes: input.notes ?? null,
+        ...(occurredAt && { createdAt: occurredAt }),
       },
       include: resultInclude,
     });
@@ -221,6 +222,7 @@ export function recordConsumption(
   actor: PermittedActor,
   orderId: string,
   input: ConsumptionInput,
+  occurredAt?: Date,
 ) {
   return transaction(db, async (tx) => {
     const order = await lockOrder(tx, orderId);
@@ -265,6 +267,7 @@ export function recordConsumption(
       quantity: input.quantity,
       idempotencyKey: input.idempotencyKey,
       referenceId: consumptionId,
+      occurredAt,
     });
     const consumption = await tx.materialConsumption.create({
       data: {
@@ -273,6 +276,7 @@ export function recordConsumption(
         materialId: input.materialId,
         quantityConsumed: quantity,
         inventoryTransactionId: movement.id,
+        ...(occurredAt && { createdAt: occurredAt }),
       },
       include: consumptionInclude,
     });
