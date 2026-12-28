@@ -15,7 +15,8 @@ export interface NavItem {
   label: string;
   to: string;
   /** Hidden without this permission; the API enforces it independently. */
-  permission?: string;
+  /** With several keys, holding any one of them is enough. */
+  permission?: string | string[];
 }
 
 export interface NavSection {
@@ -69,7 +70,16 @@ export const NAVIGATION: NavSection[] = [
   {
     label: 'Procurement',
     icon: ShoppingCart,
-    items: [{ label: 'Suppliers', to: '/procurement/suppliers', permission: 'procurement.read' }],
+    items: [
+      {
+        label: 'Requisitions',
+        to: '/procurement/requisitions',
+        permission: ['procurement.read', 'procurement.request'],
+      },
+      { label: 'Purchase orders', to: '/procurement/orders', permission: 'procurement.read' },
+      { label: 'Goods receipts', to: '/procurement/receipts', permission: 'procurement.read' },
+      { label: 'Suppliers', to: '/procurement/suppliers', permission: 'procurement.read' },
+    ],
   },
   {
     label: 'Workforce',
@@ -97,7 +107,8 @@ export function visibleNavigation(permissions: string[]): NavSection[] {
   return NAVIGATION.flatMap((section) => {
     if (!section.items) return [section];
     const items = section.items.filter(
-      (item) => !item.permission || permissions.includes(item.permission),
+      (item) =>
+        !item.permission || [item.permission].flat().some((key) => permissions.includes(key)),
     );
     return items.length > 0 ? [{ ...section, items }] : [];
   });

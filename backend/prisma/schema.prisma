@@ -24,6 +24,14 @@ model User {
   auditLogs     AuditLog[]
   stockEntries  InventoryTransaction[]
 
+  requisitions         PurchaseRequisition[] @relation("requester")
+  approvedRequisitions PurchaseRequisition[] @relation("requisitionApprover")
+  createdOrders        PurchaseOrder[]       @relation("orderCreator")
+  approvedOrders       PurchaseOrder[]       @relation("orderApprover")
+  closedOrders         PurchaseOrder[]       @relation("orderCloser")
+  cancelledOrders      PurchaseOrder[]       @relation("orderCanceller")
+  goodsReceipts        GoodsReceipt[]
+
   @@map("users")
 }
 
@@ -138,6 +146,8 @@ model Department {
   updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
   employees   Employee[]
 
+  requisitions PurchaseRequisition[]
+
   @@map("departments")
 }
 
@@ -222,6 +232,9 @@ model Material {
   inventoryItem InventoryItem?
   bomItems      BomItem[]
 
+  requisitionItems RequisitionItem[]
+  orderItems       PurchaseOrderItem[]
+
   @@map("materials")
 }
 
@@ -297,6 +310,8 @@ model Warehouse {
   transactions InventoryTransaction[]
   reservations InventoryReservation[]
 
+  goodsReceipts GoodsReceipt[]
+
   @@map("warehouses")
 }
 
@@ -311,6 +326,8 @@ model Supplier {
   isActive      Boolean  @default(true) @map("is_active")
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  purchaseOrders PurchaseOrder[]
 
   @@map("suppliers")
 }
@@ -408,6 +425,8 @@ model InventoryTransaction {
   warehouse Warehouse     @relation(fields: [warehouseId], references: [id])
   createdBy User          @relation(fields: [createdById], references: [id])
 
+  receiptItem GoodsReceiptItem?
+
   @@index([createdAt])
   @@index([referenceType, referenceId])
   @@index([inventoryItemId])
@@ -433,4 +452,158 @@ model InventoryReservation {
   @@unique([inventoryItemId, warehouseId, productionOrderId])
   @@index([productionOrderId, status])
   @@map("inventory_reservations")
+}
+
+enum RequisitionStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  SENT
+  PARTIALLY_RECEIVED
+  COMPLETED
+  CLOSED_SHORT
+  CANCELLED
+}
+
+enum GoodsReceiptStatus {
+  DRAFT
+  CONFIRMED
+  CANCELLED
+}
+
+model PurchaseRequisition {
+  id                String            @id @default(uuid()) @db.Uuid
+  requisitionNumber String            @unique @map("requisition_number")
+  requestedById     String            @map("requested_by") @db.Uuid
+  departmentId      String            @map("department_id") @db.Uuid
+  status            RequisitionStatus @default(DRAFT)
+  notes             String?
+  submittedAt       DateTime?         @map("submitted_at") @db.Timestamptz(3)
+  approvedById      String?           @map("approved_by") @db.Uuid
+  approvedAt        DateTime?         @map("approved_at") @db.Timestamptz(3)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  requestedBy   User              @relation("requester", fields: [requestedById], references: [id])
+  approvedBy    User?             @relation("requisitionApprover", fields: [approvedById], references: [id])
+  department    Department        @relation(fields: [departmentId], references: [id])
+  items         RequisitionItem[]
+  purchaseOrder PurchaseOrder?
+
+  @@index([requestedById])
+  @@index([status])
+  @@map("purchase_requisitions")
+}
+
+model RequisitionItem {
+  id                String  @id @default(uuid()) @db.Uuid
+  requisitionId     String  @map("requisition_id") @db.Uuid
+  materialId        String  @map("material_id") @db.Uuid
+  requestedQuantity Decimal @map("requested_quantity") @db.Decimal(18, 4)
+  notes             String?
+
+  requisition PurchaseRequisition @relation(fields: [requisitionId], references: [id])
+  material    Material            @relation(fields: [materialId], references: [id])
+
+  @@unique([requisitionId, materialId])
+  @@map("requisition_items")
+}
+
+model PurchaseOrder {
+  id                   String              @id @default(uuid()) @db.Uuid
+  poNumber             String              @unique @map("po_number")
+  supplierId           String              @map("supplier_id") @db.Uuid
+  requisitionId        String              @unique @map("requisition_id") @db.Uuid
+  status               PurchaseOrderStatus @default(DRAFT)
+  orderDate            DateTime            @map("order_date") @db.Date
+  expectedDeliveryDate DateTime?           @map("expected_delivery_date") @db.Date
+  totalAmount          Decimal             @map("total_amount") @db.Decimal(20, 2)
+  approvedById         String?             @map("approved_by") @db.Uuid
+  approvedAt           DateTime?           @map("approved_at") @db.Timestamptz(3)
+  closedById           String?             @map("closed_by") @db.Uuid
+  closedAt             DateTime?           @map("closed_at") @db.Timestamptz(3)
+  closeReason          String?             @map("close_reason")
+  cancelledById        String?             @map("cancelled_by") @db.Uuid
+  cancelledAt          DateTime?           @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason         String?             @map("cancel_reason")
+  createdById          String              @map("created_by") @db.Uuid
+  createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  supplier    Supplier            @relation(fields: [supplierId], references: [id])
+  requisition PurchaseRequisition @relation(fields: [requisitionId], references: [id])
+  createdBy   User                @relation("orderCreator", fields: [createdById], references: [id])
+  approvedBy  User?               @relation("orderApprover", fields: [approvedById], references: [id])
+  closedBy    User?               @relation("orderCloser", fields: [closedById], references: [id])
+  cancelledBy User?               @relation("orderCanceller", fields: [cancelledById], references: [id])
+  items       PurchaseOrderItem[]
+  receipts    GoodsReceipt[]
+
+  @@index([status])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id               String   @id @default(uuid()) @db.Uuid
+  purchaseOrderId  String   @map("purchase_order_id") @db.Uuid
+  materialId       String   @map("material_id") @db.Uuid
+  orderedQuantity  Decimal  @map("ordered_quantity") @db.Decimal(18, 4)
+  unitPrice        Decimal  @map("unit_price") @db.Decimal(18, 2)
+  receivedQuantity Decimal  @default(0) @map("received_quantity") @db.Decimal(18, 4)
+  acceptedQuantity Decimal  @default(0) @map("accepted_quantity") @db.Decimal(18, 4)
+  rejectedQuantity Decimal  @default(0) @map("rejected_quantity") @db.Decimal(18, 4)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  purchaseOrder PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id])
+  material      Material           @relation(fields: [materialId], references: [id])
+  receiptItems  GoodsReceiptItem[]
+
+  @@unique([purchaseOrderId, materialId])
+  @@map("purchase_order_items")
+}
+
+model GoodsReceipt {
+  id              String             @id @default(uuid()) @db.Uuid
+  receiptNumber   String             @unique @map("receipt_number")
+  purchaseOrderId String             @map("purchase_order_id") @db.Uuid
+  warehouseId     String             @map("warehouse_id") @db.Uuid
+  receivedById    String             @map("received_by") @db.Uuid
+  status          GoodsReceiptStatus @default(DRAFT)
+  receivedAt      DateTime?          @map("received_at") @db.Timestamptz(3)
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  purchaseOrder PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id])
+  warehouse     Warehouse          @relation(fields: [warehouseId], references: [id])
+  receivedBy    User               @relation(fields: [receivedById], references: [id])
+  items         GoodsReceiptItem[]
+
+  @@index([purchaseOrderId])
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptItem {
+  id                     String  @id @default(uuid()) @db.Uuid
+  goodsReceiptId         String  @map("goods_receipt_id") @db.Uuid
+  purchaseOrderItemId    String  @map("purchase_order_item_id") @db.Uuid
+  receivedQuantity       Decimal @map("received_quantity") @db.Decimal(18, 4)
+  acceptedQuantity       Decimal @map("accepted_quantity") @db.Decimal(18, 4)
+  rejectedQuantity       Decimal @map("rejected_quantity") @db.Decimal(18, 4)
+  inventoryTransactionId String? @unique @map("inventory_transaction_id") @db.Uuid
+
+  goodsReceipt         GoodsReceipt          @relation(fields: [goodsReceiptId], references: [id])
+  purchaseOrderItem    PurchaseOrderItem     @relation(fields: [purchaseOrderItemId], references: [id])
+  inventoryTransaction InventoryTransaction? @relation(fields: [inventoryTransactionId], references: [id])
+
+  @@unique([goodsReceiptId, purchaseOrderItemId])
+  @@map("goods_receipt_items")
 }

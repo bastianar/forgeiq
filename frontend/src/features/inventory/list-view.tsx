@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { DataTable, Pagination, type Column } from '@/components/data-display/data-table';
 import { EmptyState, ErrorState, LoadingState } from '@/components/feedback/states';
 import { PageHeader } from '@/components/layout/page-header';
@@ -64,9 +65,12 @@ interface ListViewProps<T> {
   filters: Filter[];
   columns: Column<T>[];
   empty: string;
+  /** Cache domain, so changes elsewhere can refresh the right lists. */
+  domain?: string;
+  action?: ReactNode;
 }
 
-/** A read-only, filterable, paginated table of inventory records. */
+/** A read-only, filterable, paginated table of records. */
 export function ListView<T extends { id: string }>({
   title,
   description,
@@ -74,6 +78,8 @@ export function ListView<T extends { id: string }>({
   filters: config,
   columns,
   empty,
+  domain = 'inventory',
+  action,
 }: ListViewProps<T>) {
   const filters = useFilters();
   const params: Record<string, string | number> = { page: filters.page };
@@ -81,7 +87,7 @@ export function ListView<T extends { id: string }>({
     if (filters.get(name)) params[name] = filters.get(name);
   }
   const rows = useQuery({
-    queryKey: queryKeys.list('inventory', path, params),
+    queryKey: queryKeys.list(domain, path, params),
     queryFn: () => fetchPage<T>(path, params),
     placeholderData: keepPreviousData,
   });
@@ -89,6 +95,7 @@ export function ListView<T extends { id: string }>({
   return (
     <>
       <PageHeader title={title} description={description} />
+      {action && <div className="mb-4">{action}</div>}
       <div className="mb-4 flex flex-wrap items-end gap-3">
         {config.map((filter) => (
           <FilterControl
