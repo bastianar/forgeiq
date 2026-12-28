@@ -83,7 +83,7 @@ Concurrency tests must attempt simultaneous reservations, stock-outs, transfer p
 
 Additional required cases:
 - Master data: per-domain permission allow/deny, no hard delete, deactivated records rejected on new documents, used BOM items immutable.
-- PO: submit only from `DRAFT`; self-approval rejected for every role including Super Admin; `close-short` only from `PARTIALLY_RECEIVED`, with reason, not by the creator, and not with a draft receipt; `SENT` cancel only with zero receipt; concurrent receipt confirmation versus close/cancel.
+- PO: submit only from `DRAFT`; self-approval rejected for every role including Super Admin, and for anyone who edited or submitted the record; `close-short` only from `PARTIALLY_RECEIVED`, with reason, not by the creator, and not with a draft receipt; `SENT` cancel only with zero receipt; concurrent receipt confirmation versus close/cancel.
 - Production completion releases outstanding reservations atomically and rejects later consumption.
 - Maintenance: work-order completion leaves downtime open; passed verification ends it at verification time; failed verification changes nothing; verification rejected while work is in progress.
 - AI: each role is denied tools outside its allowlist even when it holds the data permission, and denied allowlisted tools without permission.

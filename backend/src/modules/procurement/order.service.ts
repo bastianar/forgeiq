@@ -4,6 +4,7 @@ import { AppError } from '../../shared/errors/app-error.js';
 import { Decimal } from '../inventory/ledger.js';
 import { invalid, lockRow, requireUsable } from '../master-data/references.js';
 import {
+  assertNotAuthor,
   audit,
   forbidden,
   materialInfo,
@@ -256,6 +257,7 @@ export function actOnOrder(
           throw forbidden('You cannot approve a purchase order you created');
         }
         requireStatus(current, ['PENDING_APPROVAL'], 'approve a purchase order');
+        await assertNotAuthor(tx, actor, 'purchase_order', id);
         data = { status: 'APPROVED', approvedById: actor.userId, approvedAt: now };
         break;
       case 'send':

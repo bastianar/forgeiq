@@ -50,6 +50,30 @@ export async function nextNumber(tx: DbClient, prefix: keyof typeof SEQUENCES): 
   return `${prefix}-${String(rows[0]!.value).padStart(6, '0')}`;
 }
 
+/**
+ * Maker-checker covers everyone who shaped the record, not only its creator.
+ * The audit log is written in the same transaction as each change, so it is
+ * the record of who did that.
+ */
+export async function assertNotAuthor(
+  tx: DbClient,
+  actor: ProcurementActor,
+  entityType: string,
+  entityId: string,
+): Promise<void> {
+  const authored = await tx.auditLog.findFirst({
+    where: {
+      userId: actor.userId,
+      module: 'procurement',
+      entityType,
+      entityId,
+      action: { in: ['CREATE', 'UPDATE', 'SUBMIT'] },
+    },
+    select: { id: true },
+  });
+  if (authored) throw forbidden('You cannot decide on a record you created, edited, or submitted');
+}
+
 /** Audits API calls; the demo seed has no request and writes none. */
 export async function audit(
   tx: DbClient,
