@@ -5,7 +5,7 @@ import { RequireAuth, RequirePermission } from '@/features/auth/components/guard
 import { BOMS, RESOURCES, type ResourceConfig } from '@/features/master-data/resources';
 import { NotFoundPage, RouteErrorPage } from '@/routes/error-pages';
 
-const guarded = (permission: string, children: RouteObject[]): RouteObject => ({
+const guarded = (permission: string | string[], children: RouteObject[]): RouteObject => ({
   element: <RequirePermission permission={permission} />,
   children,
 });
@@ -139,6 +139,80 @@ export const routes: RouteObject[] = [
                   path: 'inventory/operations',
                   handle: { crumb: 'Stock operations' },
                   lazy: () => import('@/features/inventory/pages/operations-page'),
+                },
+              ]),
+              guarded(
+                ['procurement.read', 'procurement.request'],
+                [
+                  {
+                    path: 'procurement/requisitions',
+                    handle: { crumb: 'Requisitions' },
+                    lazy: () => import('@/features/procurement/pages/requisitions-page'),
+                  },
+                  {
+                    path: 'procurement/requisitions/:id',
+                    handle: { crumb: 'Requisition' },
+                    lazy: () => import('@/features/procurement/pages/requisition-page'),
+                  },
+                ],
+              ),
+              guarded(
+                ['procurement.request', 'procurement.update'],
+                [
+                  {
+                    path: 'procurement/requisitions/new',
+                    handle: { crumb: 'New requisition' },
+                    lazy: () => import('@/features/procurement/pages/requisition-form-page'),
+                  },
+                  {
+                    path: 'procurement/requisitions/:id/edit',
+                    handle: { crumb: 'Edit requisition' },
+                    lazy: () => import('@/features/procurement/pages/requisition-form-page'),
+                  },
+                ],
+              ),
+              guarded('procurement.read', [
+                {
+                  path: 'procurement/orders',
+                  handle: { crumb: 'Purchase orders' },
+                  lazy: () => import('@/features/procurement/pages/orders-page'),
+                },
+                {
+                  path: 'procurement/orders/:id',
+                  handle: { crumb: 'Purchase order' },
+                  lazy: () => import('@/features/procurement/pages/order-page'),
+                },
+                {
+                  path: 'procurement/receipts',
+                  handle: { crumb: 'Goods receipts' },
+                  lazy: () => import('@/features/procurement/pages/receipts-page'),
+                },
+                {
+                  path: 'procurement/receipts/:id',
+                  handle: { crumb: 'Goods receipt' },
+                  lazy: () => import('@/features/procurement/pages/receipt-page'),
+                },
+              ]),
+              guarded(
+                ['procurement.create', 'procurement.update'],
+                [
+                  {
+                    path: 'procurement/orders/new',
+                    handle: { crumb: 'New purchase order' },
+                    lazy: () => import('@/features/procurement/pages/order-form-page'),
+                  },
+                  {
+                    path: 'procurement/orders/:id/edit',
+                    handle: { crumb: 'Edit purchase order' },
+                    lazy: () => import('@/features/procurement/pages/order-form-page'),
+                  },
+                ],
+              ),
+              guarded('procurement.receive', [
+                {
+                  path: 'procurement/receipts/new',
+                  handle: { crumb: 'Receive goods' },
+                  lazy: () => import('@/features/procurement/pages/receipt-form-page'),
                 },
               ]),
               { path: '*', handle: { crumb: 'Not found' }, Component: NotFoundPage },

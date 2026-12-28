@@ -60,7 +60,7 @@ Extra checks: `npm run prisma:validate` and `npm run db:check-drift` in `backend
 The package contains exactly these 14 Markdown files. When extracted for the project, keep them at the repository root as shown in `DEVELOPMENT_RULES.md`.
 
 ## Important project constraints
-- The repository contains the documentation and the application code. Phases 0 (tooling), 1 (application shell), 2 (authentication, roles, user administration, audit log), 3 (master data and organization) and 4 (inventory ledger) are implemented; procurement, production, quality and maintenance transactions do not exist yet.
+- The repository contains the documentation and the application code. Phases 0 (tooling), 1 (application shell), 2 (authentication, roles, user administration, audit log), 3 (master data and organization), 4 (inventory ledger) and 5 (procurement and goods receipt) are implemented; production, quality and maintenance transactions do not exist yet.
 - Synthetic data is used for the portfolio demonstration.
 - Backend business rules and RBAC are authoritative.
 - Inventory movements use a ledger and transactional balance updates.

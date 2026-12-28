@@ -4,7 +4,7 @@ import { Navigate, Outlet, useLocation } from 'react-router';
 import { ErrorState, LoadingState } from '@/components/feedback/states';
 import { Card } from '@/components/ui/card';
 import { restoreSession } from '@/features/auth/services/session';
-import { useAuthStore, useCan } from '@/stores/auth-store';
+import { useAuthStore, useCurrentUser } from '@/stores/auth-store';
 
 /** Usability only: the API enforces authentication and permissions itself. */
 export function RequireAuth() {
@@ -40,8 +40,10 @@ export function RequireAuth() {
   return <Outlet />;
 }
 
-export function RequirePermission({ permission }: { permission: string }) {
-  if (useCan(permission)) return <Outlet />;
+/** With several keys, holding any one of them is enough. */
+export function RequirePermission({ permission }: { permission: string | string[] }) {
+  const held = useCurrentUser()?.permissions ?? [];
+  if ([permission].flat().some((key) => held.includes(key))) return <Outlet />;
   return (
     <Card role="alert" className="flex flex-col items-center gap-3 py-12 text-center">
       <ShieldAlert aria-hidden="true" className="size-8 text-danger" />
