@@ -79,7 +79,7 @@ Treat these as data-integrity requirements, not optional UI validation:
 
 ### Procurement
 - One approved requisition produces at most one PO with one supplier in v1; PO lines match approved requisition items and quantities.
-- The requester cannot approve their own requisition; the PO creator cannot approve their own PO. No role is exempt.
+- The requester cannot approve their own requisition; the PO creator cannot approve their own PO. Anyone who edited or submitted a requisition or PO cannot decide on it either. No role is exempt.
 - A partially received PO may be closed `CLOSED_SHORT` (not by its creator); a `SENT` PO with no receipt may be cancelled. Both need a reason and audit record.
 - Procurement Staff manages procurement records; Warehouse Staff confirms physical Goods Receipts.
 - Only accepted receipt quantity increases AVAILABLE inventory. Rejected quantity is recorded but is not usable stock.

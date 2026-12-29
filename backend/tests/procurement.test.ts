@@ -157,6 +157,25 @@ describe('purchase requisitions', () => {
     expect((await post(`requisitions/${id}/reject`, tokens.buyer)).status).toBe(200);
   });
 
+  it('does not let anyone who edited or submitted it decide', async () => {
+    for (const touch of ['patch', 'submit'] as const) {
+      const id = await requisition(tokens.production, false);
+      if (touch === 'patch') {
+        await patch(`requisitions/${id}`, tokens.buyer, { notes: 'changed' });
+        await post(`requisitions/${id}/submit`, tokens.production);
+      } else {
+        await post(`requisitions/${id}/submit`, tokens.buyer);
+      }
+      expect((await post(`requisitions/${id}/approve`, tokens.buyer)).status).toBe(403);
+      expect((await post(`requisitions/${id}/approve`, tokens.admin)).status).toBe(200);
+    }
+    const order = await post('purchase-orders', tokens.buyer, orderBody(await requisition()));
+    const orderId = order.body.data.id as string;
+    await patch(`purchase-orders/${orderId}`, tokens.admin, { orderDate: '2026-12-02' });
+    await post(`purchase-orders/${orderId}/submit`, tokens.buyer);
+    expect((await post(`purchase-orders/${orderId}/approve`, tokens.admin)).status).toBe(403);
+  });
+
   it('rejects repeated or inactive materials', async () => {
     const twice = [lines()[0], lines()[0]];
     expect((await post('requisitions', tokens.production, { items: twice })).status).toBe(422);

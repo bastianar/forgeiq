@@ -1,5 +1,6 @@
 import type { Database } from '../../shared/db/prisma.js';
 import { moveStock } from '../inventory/stock.service.js';
+import { PRODUCTION_LEDGER_ROWS, seedProduction } from '../production/production.seed.js';
 import { actOnOrder, createOrder } from '../procurement/order.service.js';
 import { confirmReceipt, createReceipt } from '../procurement/receipt.service.js';
 import { actOnRequisition, createRequisition } from '../procurement/requisition.service.js';
@@ -198,9 +199,10 @@ async function seedProcurement(db: Database) {
  * Every entry has a fixed idempotency key: running the seed again moves nothing.
  */
 async function seedStock(db: Database) {
-  // Goods receipts already posted part of the 500 rows.
+  // Goods receipts have posted part of the 500 rows; production posts its share after this.
   const LEDGER_ROWS =
     500 -
+    PRODUCTION_LEDGER_ROWS -
     (await db.inventoryTransaction.count({
       where: { transactionType: 'GOODS_RECEIPT' },
     }));
@@ -472,4 +474,11 @@ export async function seedDemo(db: Database, password: string) {
 
   await seedProcurement(db);
   await seedStock(db);
+
+  const email = DEMO_USERS.find((user) => user.role === 'Production Manager')!.email;
+  const planner = (await db.user.findUniqueOrThrow({ where: { email } })).id;
+  await seedProduction(db, {
+    userId: planner,
+    permissions: (await loadUserProfile(db, planner))!.permissions,
+  });
 }

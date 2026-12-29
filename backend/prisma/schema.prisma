@@ -32,6 +32,9 @@ model User {
   cancelledOrders      PurchaseOrder[]       @relation("orderCanceller")
   goodsReceipts        GoodsReceipt[]
 
+  productionOrders ProductionOrder[]
+  lineSchedules    ProductionLineSchedule[]
+
   @@map("users")
 }
 
@@ -169,6 +172,8 @@ model Employee {
   user        User?
   assignments EmployeeShiftAssignment[]
 
+  productionResults ProductionResult[]
+
   @@index([departmentId])
   @@map("employees")
 }
@@ -181,6 +186,8 @@ model Shift {
   description String?
   isActive    Boolean                   @default(true) @map("is_active")
   assignments EmployeeShiftAssignment[]
+
+  lineSchedules ProductionLineSchedule[]
 
   @@map("shifts")
 }
@@ -215,6 +222,9 @@ model Product {
   inventoryItem         InventoryItem?
   boms                  BomHeader[]
 
+  productionOrders ProductionOrder[]
+  batches          ProductionBatch[]
+
   @@map("products")
 }
 
@@ -234,6 +244,8 @@ model Material {
 
   requisitionItems RequisitionItem[]
   orderItems       PurchaseOrderItem[]
+
+  consumptions MaterialConsumption[]
 
   @@map("materials")
 }
@@ -265,6 +277,8 @@ model BomHeader {
   product     Product   @relation(fields: [productId], references: [id])
   items       BomItem[]
 
+  productionOrders ProductionOrder[]
+
   @@unique([productId, version])
   @@map("bom_headers")
 }
@@ -294,6 +308,9 @@ model ProductionLine {
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   machines         Machine[]
 
+  schedules        ProductionLineSchedule[]
+  productionOrders ProductionOrder[]
+
   @@map("production_lines")
 }
 
@@ -311,6 +328,8 @@ model Warehouse {
   reservations InventoryReservation[]
 
   goodsReceipts GoodsReceipt[]
+
+  productionOrders ProductionOrder[]
 
   @@map("warehouses")
 }
@@ -427,6 +446,9 @@ model InventoryTransaction {
 
   receiptItem GoodsReceiptItem?
 
+  productionResult ProductionResult?
+  consumption      MaterialConsumption?
+
   @@index([createdAt])
   @@index([referenceType, referenceId])
   @@index([inventoryItemId])
@@ -437,7 +459,6 @@ model InventoryReservation {
   id                String            @id @default(uuid()) @db.Uuid
   inventoryItemId   String            @map("inventory_item_id") @db.Uuid
   warehouseId       String            @map("warehouse_id") @db.Uuid
-  /// Foreign key to production_orders is added with that table in Phase 6.
   productionOrderId String            @map("production_order_id") @db.Uuid
   reservedQuantity  Decimal           @map("reserved_quantity") @db.Decimal(18, 4)
   consumedQuantity  Decimal           @default(0) @map("consumed_quantity") @db.Decimal(18, 4)
@@ -446,8 +467,9 @@ model InventoryReservation {
   createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  item      InventoryItem @relation(fields: [inventoryItemId], references: [id])
-  warehouse Warehouse     @relation(fields: [warehouseId], references: [id])
+  item            InventoryItem   @relation(fields: [inventoryItemId], references: [id])
+  warehouse       Warehouse       @relation(fields: [warehouseId], references: [id])
+  productionOrder ProductionOrder @relation(fields: [productionOrderId], references: [id])
 
   @@unique([inventoryItemId, warehouseId, productionOrderId])
   @@index([productionOrderId, status])
@@ -606,4 +628,160 @@ model GoodsReceiptItem {
 
   @@unique([goodsReceiptId, purchaseOrderItemId])
   @@map("goods_receipt_items")
+}
+
+enum ProductionOrderStatus {
+  DRAFT
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum ScheduleStatus {
+  PLANNED
+  CONFIRMED
+  CANCELLED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model ProductionLineSchedule {
+  id               String                              @id @default(uuid()) @db.Uuid
+  productionLineId String                              @map("production_line_id") @db.Uuid
+  shiftId          String                              @map("shift_id") @db.Uuid
+  workDate         DateTime                            @map("work_date") @db.Date
+  plannedStartAt   DateTime                            @map("planned_start_at") @db.Timestamptz(3)
+  plannedEndAt     DateTime                            @map("planned_end_at") @db.Timestamptz(3)
+  status           ScheduleStatus                      @default(PLANNED)
+  createdById      String                              @map("created_by") @db.Uuid
+  createdAt        DateTime                            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime                            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  productionLine   ProductionLine                      @relation(fields: [productionLineId], references: [id])
+  shift            Shift                               @relation(fields: [shiftId], references: [id])
+  createdBy        User                                @relation(fields: [createdById], references: [id])
+  exclusions       ProductionScheduleExclusion[]
+  allocations      ProductionOrderScheduleAllocation[]
+  results          ProductionResult[]
+
+  @@unique([productionLineId, shiftId, workDate], map: "production_line_schedules_line_shift_date_key")
+  @@map("production_line_schedules")
+}
+
+model ProductionScheduleExclusion {
+  id                       String                 @id @default(uuid()) @db.Uuid
+  productionLineScheduleId String                 @map("production_line_schedule_id") @db.Uuid
+  startAt                  DateTime               @map("start_at") @db.Timestamptz(3)
+  endAt                    DateTime               @map("end_at") @db.Timestamptz(3)
+  reason                   String
+  createdAt                DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  schedule                 ProductionLineSchedule @relation(fields: [productionLineScheduleId], references: [id])
+
+  @@index([productionLineScheduleId])
+  @@map("production_schedule_exclusions")
+}
+
+model ProductionOrder {
+  id                String                              @id @default(uuid()) @db.Uuid
+  orderNumber       String                              @unique @map("order_number")
+  productId         String                              @map("product_id") @db.Uuid
+  productionLineId  String                              @map("production_line_id") @db.Uuid
+  outputWarehouseId String                              @map("output_warehouse_id") @db.Uuid
+  bomId             String                              @map("bom_id") @db.Uuid
+  targetQuantity    Decimal                             @map("target_quantity") @db.Decimal(18, 4)
+  plannedStartDate  DateTime                            @map("planned_start_date") @db.Date
+  plannedEndDate    DateTime                            @map("planned_end_date") @db.Date
+  actualStartAt     DateTime?                           @map("actual_start_at") @db.Timestamptz(3)
+  actualEndAt       DateTime?                           @map("actual_end_at") @db.Timestamptz(3)
+  priority          Priority                            @default(MEDIUM)
+  status            ProductionOrderStatus               @default(DRAFT)
+  createdById       String                              @map("created_by") @db.Uuid
+  createdAt         DateTime                            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime                            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  product           Product                             @relation(fields: [productId], references: [id])
+  productionLine    ProductionLine                      @relation(fields: [productionLineId], references: [id])
+  outputWarehouse   Warehouse                           @relation(fields: [outputWarehouseId], references: [id])
+  bom               BomHeader                           @relation(fields: [bomId], references: [id])
+  createdBy         User                                @relation(fields: [createdById], references: [id])
+  allocations       ProductionOrderScheduleAllocation[]
+  batches           ProductionBatch[]
+  results           ProductionResult[]
+  consumptions      MaterialConsumption[]
+  reservations      InventoryReservation[]
+
+  @@index([status])
+  @@index([productionLineId])
+  @@map("production_orders")
+}
+
+model ProductionOrderScheduleAllocation {
+  id                       String                 @id @default(uuid()) @db.Uuid
+  productionOrderId        String                 @map("production_order_id") @db.Uuid
+  productionLineScheduleId String                 @map("production_line_schedule_id") @db.Uuid
+  plannedQuantity          Decimal                @map("planned_quantity") @db.Decimal(18, 4)
+  sequence                 Int
+  createdAt                DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  productionOrder          ProductionOrder        @relation(fields: [productionOrderId], references: [id])
+  schedule                 ProductionLineSchedule @relation(fields: [productionLineScheduleId], references: [id])
+
+  @@unique([productionOrderId, productionLineScheduleId], map: "production_order_schedule_allocations_order_schedule_key")
+  @@index([productionLineScheduleId], map: "production_order_schedule_allocations_schedule_idx")
+  @@map("production_order_schedule_allocations")
+}
+
+model ProductionBatch {
+  id                String             @id @default(uuid()) @db.Uuid
+  batchNumber       String             @unique @map("batch_number")
+  productionOrderId String             @map("production_order_id") @db.Uuid
+  productId         String             @map("product_id") @db.Uuid
+  quantityProduced  Decimal            @map("quantity_produced") @db.Decimal(18, 4)
+  productionDate    DateTime           @map("production_date") @db.Date
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  productionOrder   ProductionOrder    @relation(fields: [productionOrderId], references: [id])
+  product           Product            @relation(fields: [productId], references: [id])
+  results           ProductionResult[]
+
+  @@index([productionOrderId])
+  @@map("production_batches")
+}
+
+model ProductionResult {
+  id                       String                 @id @default(uuid()) @db.Uuid
+  productionOrderId        String                 @map("production_order_id") @db.Uuid
+  batchId                  String                 @map("batch_id") @db.Uuid
+  productionLineScheduleId String                 @map("production_line_schedule_id") @db.Uuid
+  employeeId               String?                @map("employee_id") @db.Uuid
+  producedQuantity         Decimal                @map("produced_quantity") @db.Decimal(18, 4)
+  inventoryTransactionId   String                 @unique @map("inventory_transaction_id") @db.Uuid
+  productionDate           DateTime               @map("production_date") @db.Date
+  notes                    String?
+  createdAt                DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  productionOrder          ProductionOrder        @relation(fields: [productionOrderId], references: [id])
+  batch                    ProductionBatch        @relation(fields: [batchId], references: [id])
+  schedule                 ProductionLineSchedule @relation(fields: [productionLineScheduleId], references: [id])
+  employee                 Employee?              @relation(fields: [employeeId], references: [id])
+  inventoryTransaction     InventoryTransaction   @relation(fields: [inventoryTransactionId], references: [id])
+
+  @@index([productionOrderId])
+  @@map("production_results")
+}
+
+model MaterialConsumption {
+  id                     String               @id @default(uuid()) @db.Uuid
+  productionOrderId      String               @map("production_order_id") @db.Uuid
+  materialId             String               @map("material_id") @db.Uuid
+  quantityConsumed       Decimal              @map("quantity_consumed") @db.Decimal(18, 4)
+  inventoryTransactionId String               @unique @map("inventory_transaction_id") @db.Uuid
+  createdAt              DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  productionOrder        ProductionOrder      @relation(fields: [productionOrderId], references: [id])
+  material               Material             @relation(fields: [materialId], references: [id])
+  inventoryTransaction   InventoryTransaction @relation(fields: [inventoryTransactionId], references: [id])
+
+  @@index([productionOrderId])
+  @@map("material_consumptions")
 }

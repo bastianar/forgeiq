@@ -15,7 +15,7 @@ import {
   type Order,
   type Requisition,
 } from '@/features/procurement/procurement';
-import { Pending, useRecord } from '@/features/procurement/shared';
+import { Pending, useRecord } from '@/components/data-display/record';
 import { queryKeys } from '@/lib/query-keys';
 import { apiRequest } from '@/services/api-client';
 

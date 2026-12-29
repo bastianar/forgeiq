@@ -20,6 +20,8 @@ const TONES: Record<string, string> = {
   APPROVED: 'border-green-600 text-green-800 dark:text-green-300',
   COMPLETED: 'border-green-600 text-green-800 dark:text-green-300',
   CONFIRMED: 'border-green-600 text-green-800 dark:text-green-300',
+  PLANNED: 'border-blue-600 text-blue-800 dark:text-blue-300',
+  IN_PROGRESS: 'border-amber-600 text-amber-800 dark:text-amber-300',
   SENT: 'border-blue-600 text-blue-800 dark:text-blue-300',
   REJECTED: 'border-red-600 text-red-800 dark:text-red-300',
   CANCELLED: 'border-red-600 text-red-800 dark:text-red-300',
@@ -50,7 +52,8 @@ export function RecordLink({ to, children }: { to: string; children: ReactNode }
 
 export function useRecord<T>(path: string, id: string | undefined) {
   return useQuery({
-    queryKey: queryKeys.list('procurement', path, { id }),
+    // The first path segment is the cache domain: /production/orders → production.
+    queryKey: queryKeys.list(path.split('/')[1]!, path, { id }),
     queryFn: () => apiRequest<T>({ url: `${path}/${id}` }),
     enabled: id !== undefined,
     refetchOnMount: 'always',
@@ -115,7 +118,7 @@ export function Actions({ actions, children }: { actions: Action[]; children?: R
     } finally {
       // The record may have changed even when the request failed.
       await Promise.all(
-        ['procurement', 'inventory'].map((domain) =>
+        ['procurement', 'production', 'inventory'].map((domain) =>
           queryClient.invalidateQueries({ queryKey: queryKeys.all(domain) }),
         ),
       );

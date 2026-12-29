@@ -10,7 +10,7 @@ import {
   Pending,
   RecordLink,
   useRecord,
-} from '@/features/procurement/shared';
+} from '@/components/data-display/record';
 import { useCan } from '@/stores/auth-store';
 
 export function Component() {

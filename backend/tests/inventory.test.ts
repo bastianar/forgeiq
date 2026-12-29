@@ -252,8 +252,40 @@ describe('reservations', () => {
     const user = await db.user.findFirstOrThrow();
     return { userId: user.id, req: { ip: '127.0.0.1' } };
   }
-  const reserve = async (quantity: string, productionOrderId = randomUUID()) => {
+  async function newOrder() {
+    const product = await db.product.upsert({
+      where: { sku: 'P-1' },
+      create: { sku: 'P-1', name: 'Bracket', category: 'Part', unit: 'pcs', standardCost: 1 },
+      update: {},
+    });
+    const bom = await db.bomHeader.upsert({
+      where: { productId_version: { productId: product.id, version: 1 } },
+      create: { productId: product.id, version: 1 },
+      update: {},
+    });
+    const line = await db.productionLine.upsert({
+      where: { lineCode: 'L-1' },
+      create: { lineCode: 'L-1', name: 'Line 1', capacityPerShift: 100 },
+      update: {},
+    });
+    const order = await db.productionOrder.create({
+      data: {
+        orderNumber: randomUUID(),
+        productId: product.id,
+        bomId: bom.id,
+        productionLineId: line.id,
+        outputWarehouseId: north,
+        targetQuantity: 1,
+        plannedStartDate: new Date('2027-01-04'),
+        plannedEndDate: new Date('2027-01-04'),
+        createdById: (await actor()).userId,
+      },
+    });
+    return order.id;
+  }
+  const reserve = async (quantity: string) => {
     const by = await actor();
+    const productionOrderId = await newOrder();
     return db.$transaction((tx) =>
       reserveStock(tx, by, { itemId: item, warehouseId: north, productionOrderId, quantity }),
     );
@@ -353,7 +385,7 @@ describe('reservations', () => {
     });
     const otherItem = other.inventoryItem!.id;
     await post('stock-in', { itemId: otherItem, warehouseId: north, quantity: '10' });
-    const order = randomUUID();
+    const order = await newOrder();
     const [first, second] = await db.$transaction((tx) =>
       reserveStocks(
         tx,
@@ -381,8 +413,10 @@ describe('reservations', () => {
     await stockIn('10');
     await stockIn('10', south);
     const by = await actor();
-    const attempt = (warehouses: string[]) => {
-      const order = randomUUID();
+    // Orders are made up front: only the reservations are meant to race.
+    const orders: string[] = [];
+    for (let i = 0; i < 6; i++) orders.push(await newOrder());
+    const attempt = (warehouses: string[], order: string) => {
       return db.$transaction(async (tx) => {
         const lines = warehouses.map((warehouseId) => ({
           itemId: item,
@@ -399,7 +433,9 @@ describe('reservations', () => {
       });
     };
     const results = await Promise.allSettled(
-      Array.from({ length: 6 }, (_, i) => attempt(i % 2 ? [north, south] : [south, north])),
+      Array.from({ length: 6 }, (_, i) =>
+        attempt(i % 2 ? [north, south] : [south, north], orders[i]!),
+      ),
     );
     expect(results.filter((r) => r.status === 'rejected')).toEqual([]);
   });

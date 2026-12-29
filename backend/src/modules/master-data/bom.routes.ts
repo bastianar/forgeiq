@@ -239,7 +239,13 @@ export function registerBomRoutes(router: Router, db: Database, env: Env): void 
         await lockRow(tx, 'bom_headers', params.id);
         const before = await readBom(tx, params.id);
         if (body.items) {
-          // Phase 5 must also refuse this once a production order references the BOM.
+          if (await tx.productionOrder.count({ where: { bomId: params.id } })) {
+            throw new AppError(
+              409,
+              'INVALID_STATUS_TRANSITION',
+              'A production order uses this BOM. Create a new version instead.',
+            );
+          }
           await checkMaterials(tx, body.items, new Set(before.items.map((i) => i.materialId)));
           await tx.bomItem.deleteMany({ where: { bomId: params.id } });
           await tx.bomItem.createMany({
