@@ -11,6 +11,7 @@ import { healthRouter } from './modules/health/health.routes.js';
 import { inventoryRouter } from './modules/inventory/inventory.routes.js';
 import { masterDataRouter } from './modules/master-data/master-data.routes.js';
 import { procurementRouter } from './modules/procurement/procurement.routes.js';
+import { productionRouter } from './modules/production/production.routes.js';
 import { userRouter } from './modules/users/user.routes.js';
 import type { Database } from './shared/db/prisma.js';
 import { createLogger } from './shared/utils/logger.js';
@@ -52,6 +53,7 @@ export function createApp({
   app.use('/api/v1', masterDataRouter(db, env));
   app.use('/api/v1', inventoryRouter(db, env));
   app.use('/api/v1', procurementRouter(db, env));
+  app.use('/api/v1', productionRouter(db, env));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

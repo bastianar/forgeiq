@@ -37,6 +37,8 @@ export const NAVIGATION: NavSection[] = [
     label: 'Production',
     icon: Factory,
     items: [
+      { label: 'Production orders', to: '/production/orders', permission: 'production.read' },
+      { label: 'Line schedules', to: '/production/schedules', permission: 'production.read' },
       { label: 'Production lines', to: '/production/lines', permission: 'production.read' },
       { label: 'Bills of materials', to: '/production/boms', permission: 'production.read' },
     ],

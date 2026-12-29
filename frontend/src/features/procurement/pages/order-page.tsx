@@ -12,7 +12,7 @@ import {
   RecordLink,
   useRecord,
   type Action,
-} from '@/features/procurement/shared';
+} from '@/components/data-display/record';
 import { useCurrentUser } from '@/stores/auth-store';
 
 export function Component() {

@@ -117,7 +117,7 @@ Planning a production order reserves required material. Reservation reduces avai
 2. Request is submitted for approval.
 3. Approver approves or rejects; the requester cannot approve their own requisition. A draft requisition may be cancelled by its requester or an authorized user.
 4. Procurement creates one Purchase Order from the approved requisition and assigns one supplier/prices. PO lines match the approved requisition items and quantities; v1 does not split one requisition across multiple POs/suppliers.
-5. The draft PO is submitted for approval, then approved and sent; the PO creator cannot approve their own PO. An approved but unsent PO may be cancelled by an authorized Procurement user. A sent PO with no physical receipt may also be cancelled with a reason.
+5. The draft PO is submitted for approval, then approved and sent; the PO creator cannot approve their own PO, and neither can anyone who edited or submitted it (the same applies to requisitions). An approved but unsent PO may be cancelled by an authorized Procurement user. A sent PO with no physical receipt may also be cancelled with a reason.
 6. Warehouse records Goods Receipt against PO items.
 7. Partial receipt is allowed.
 8. Each receipt item records received, accepted, and rejected quantity.

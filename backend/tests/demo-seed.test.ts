@@ -21,6 +21,10 @@ const counts = async () => ({
   requisitions: await db.purchaseRequisition.count(),
   orders: await db.purchaseOrder.count(),
   receipts: await db.goodsReceipt.count(),
+  schedules: await db.productionLineSchedule.count(),
+  productionOrders: await db.productionOrder.count(),
+  batches: await db.productionBatch.count(),
+  consumptions: await db.materialConsumption.count(),
 });
 
 describe('demo seed', () => {
@@ -44,6 +48,18 @@ describe('demo seed', () => {
       requisitions: 100,
       orders: 100,
       receipts: 60,
+      schedules: 200,
+      productionOrders: 200,
+      batches: 120,
+      consumptions: 120,
+    });
+    const byStatus = await db.productionOrder.groupBy({ by: ['status'], _count: true });
+    expect(Object.fromEntries(byStatus.map((row) => [row.status, row._count]))).toEqual({
+      COMPLETED: 100,
+      IN_PROGRESS: 20,
+      PLANNED: 40,
+      DRAFT: 20,
+      CANCELLED: 20,
     });
     const balances = await db.inventoryBalance.findMany();
 

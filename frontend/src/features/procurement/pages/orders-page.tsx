@@ -1,7 +1,7 @@
 import { humanize, money } from '@/features/inventory/inventory';
 import { ListView } from '@/features/inventory/list-view';
 import { ORDER_STATUSES, type Order } from '@/features/procurement/procurement';
-import { Badge, RecordLink } from '@/features/procurement/shared';
+import { Badge, RecordLink } from '@/components/data-display/record';
 
 export function Component() {
   return (

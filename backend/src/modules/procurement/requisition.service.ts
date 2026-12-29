@@ -3,6 +3,7 @@ import type { Database, DbClient } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/errors/app-error.js';
 import { invalid, lockRow, requireUsable } from '../master-data/references.js';
 import {
+  assertNotAuthor,
   audit,
   can,
   forbidden,
@@ -198,6 +199,7 @@ export function actOnRequisition(
         throw forbidden('You cannot approve or reject your own requisition');
       }
       requireStatus(current, ['PENDING_APPROVAL'], `${action} a requisition`);
+      await assertNotAuthor(tx, actor, 'purchase_requisition', id);
     } else {
       assertManages(actor, current);
       requireStatus(current, ['DRAFT'], `${action} a requisition`);
