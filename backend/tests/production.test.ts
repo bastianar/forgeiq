@@ -436,6 +436,23 @@ describe('execution', () => {
     expect((await output(orderId, scheduleId, '1')).status).toBe(409);
   });
 
+  it('does not treat another request with the same key as a retry', async () => {
+    const { orderId, scheduleId } = await running();
+    const idempotencyKey = randomUUID();
+    expect((await output(orderId, scheduleId, '4', { idempotencyKey })).status).toBe(201);
+    const noted = await output(orderId, scheduleId, '4', { idempotencyKey, notes: 'Lain' });
+    expect(noted.status).toBe(409);
+    const someoneElse = await post(
+      `orders/${orderId}/results`,
+      { productionLineScheduleId: scheduleId, producedQuantity: '4', idempotencyKey },
+      admin,
+    );
+    expect(someoneElse.status).toBe(409);
+    expect((await output(orderId, scheduleId, '1', { idempotencyKey: 'x' })).status).toBe(422);
+    const old = await output(orderId, scheduleId, '1', { productionDate: '2001-01-01' });
+    expect(old.status).toBe(422);
+  });
+
   it('keeps consumption, reservation and ledger in step', async () => {
     const { orderId } = await running();
     const key = randomUUID();

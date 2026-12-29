@@ -243,7 +243,22 @@ export function Component() {
         <p className="mt-4 text-sm text-muted">This schedule can no longer change.</p>
       ) : (
         // Remounted after each save so the fields show what was stored.
-        canPlan && <Editor key={JSON.stringify([data.status, data.exclusions])} record={data} />
+        canPlan &&
+        (record.isFetchedAfterMount ? (
+          <Editor
+            key={JSON.stringify([
+              data.status,
+              data.shiftId,
+              data.workDate,
+              data.plannedStartAt,
+              data.plannedEndAt,
+              data.exclusions,
+            ])}
+            record={data}
+          />
+        ) : (
+          <Pending query={record} />
+        ))
       )}
     </>
   );

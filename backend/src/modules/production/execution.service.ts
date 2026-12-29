@@ -110,7 +110,12 @@ export function recordResult(
         !previous ||
         previous.productionOrderId !== orderId ||
         previous.productionLineScheduleId !== input.productionLineScheduleId ||
-        !previous.producedQuantity.equals(quantity)
+        !previous.producedQuantity.equals(quantity) ||
+        stored[0]!.createdById !== actor.userId ||
+        previous.notes !== (input.notes ?? null) ||
+        (input.batchId && previous.batchId !== input.batchId) ||
+        (input.productionDate &&
+          previous.productionDate.getTime() !== input.productionDate.getTime())
       ) {
         throw idempotencyConflict();
       }
@@ -139,7 +144,11 @@ export function recordResult(
       'Warehouse',
     );
 
-    const productionDate = input.productionDate ?? jakartaDate(occurredAt);
+    const today = jakartaDate(occurredAt);
+    const productionDate = input.productionDate ?? today;
+    if (productionDate > today || productionDate < jakartaDate(order.actualStartAt!)) {
+      throw invalid('productionDate', 'Choose a date from the start of production up to today');
+    }
     let batchId = input.batchId;
     if (batchId) {
       const batch = await tx.productionBatch.findUnique({ where: { id: batchId } });
@@ -239,6 +248,7 @@ export function recordConsumption(
         previous.productionOrderId !== orderId ||
         previous.materialId !== input.materialId ||
         stored[0]!.warehouseId !== input.warehouseId ||
+        stored[0]!.createdById !== actor.userId ||
         !previous.quantityConsumed.equals(quantity)
       ) {
         throw idempotencyConflict();

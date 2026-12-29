@@ -131,7 +131,20 @@ export function Component() {
 
       <h2 className={heading}>Schedule allocation</h2>
       {(status === 'DRAFT' || status === 'PLANNED') && has('production.plan') ? (
-        <AllocationForm key={data.id} order={data} />
+        // Waits for fresh data, and remounts when the stored allocation changes,
+        // so saving never writes back stale rows.
+        record.isFetchedAfterMount ? (
+          <AllocationForm
+            key={JSON.stringify([
+              data.id,
+              data.targetQuantity,
+              data.allocations.map((a) => [a.productionLineScheduleId, a.plannedQuantity]),
+            ])}
+            order={data}
+          />
+        ) : (
+          <Pending query={record} />
+        )
       ) : data.allocations.length === 0 ? (
         <p className="text-sm text-muted">No schedule is allocated.</p>
       ) : (

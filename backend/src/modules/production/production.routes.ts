@@ -17,7 +17,7 @@ const params = z.strictObject({ id });
 const search = z.string().trim().max(100).optional();
 const positive = decimal(14, 4, { positive: true });
 const instant = z.iso.datetime({ offset: true }).transform((value) => new Date(value));
-const idempotencyKey = text(100);
+const idempotencyKey = z.string().trim().min(8).max(100);
 const priority = z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']);
 
 const orderShape = {

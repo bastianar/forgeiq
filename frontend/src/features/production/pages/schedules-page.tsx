@@ -53,10 +53,13 @@ export function Component() {
         { header: 'Status', cell: (row) => <Badge status={row.status} /> },
         {
           header: 'Allocated / capacity',
-          cell: (row) =>
-            `${quantity(
-              String(row.allocations.reduce((sum, a) => sum + Number(a.plannedQuantity), 0)),
-            )} / ${quantity(row.productionLine.capacityPerShift)}`,
+          cell: (row) => {
+            // Drafts hold no capacity until they are planned.
+            const used = row.allocations
+              .filter((a) => a.productionOrder.status !== 'DRAFT')
+              .reduce((sum, a) => sum + Number(a.plannedQuantity), 0);
+            return `${quantity(String(used))} / ${quantity(row.productionLine.capacityPerShift)}`;
+          },
         },
       ]}
     />
