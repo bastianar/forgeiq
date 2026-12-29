@@ -84,6 +84,14 @@ const transferSchema = z
     message: 'Choose a different destination warehouse',
     path: ['toWarehouseId'],
   });
+const WORKFLOW_REFERENCES = [
+  'GOODS_RECEIPT',
+  'MATERIAL_CONSUMPTION',
+  'PRODUCTION_RESULT',
+  'QC_INSPECTION',
+  'QC_REWORK',
+];
+
 const reclassificationSchema = z
   .strictObject({
     ...movement,
@@ -95,6 +103,11 @@ const reclassificationSchema = z
       .string()
       .trim()
       .regex(/^[A-Z_]{1,40}$/)
+      // Workflows read these ledger rows as proof that they happened.
+      .refine(
+        (value) => !WORKFLOW_REFERENCES.includes(value),
+        'This reference type is reserved for the workflow that records it',
+      )
       .optional(),
     referenceId: id.optional(),
   })

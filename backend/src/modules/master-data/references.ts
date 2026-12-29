@@ -15,6 +15,7 @@ const USABLE = {
   production_lines: Prisma.sql`is_active`,
   warehouses: Prisma.sql`is_active`,
   bom_headers: Prisma.sql`is_active`,
+  defect_categories: Prisma.sql`is_active`,
 };
 
 /**
