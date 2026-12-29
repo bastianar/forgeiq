@@ -61,6 +61,10 @@ export const NAVIGATION: NavSection[] = [
     label: 'Quality',
     icon: SquareCheckBig,
     items: [
+      { label: 'Batches', to: '/quality/batches', permission: 'quality.read' },
+      { label: 'Inspections', to: '/quality/inspections', permission: 'quality.read' },
+      { label: 'Defect analysis', to: '/quality/analysis', permission: 'quality.read' },
+      { label: 'Corrective actions', to: '/quality/actions', permission: 'quality.read' },
       { label: 'Defect categories', to: '/quality/defect-categories', permission: 'quality.read' },
     ],
   },

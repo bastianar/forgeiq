@@ -4,6 +4,7 @@ import { PRODUCTION_LEDGER_ROWS, seedProduction } from '../production/production
 import { actOnOrder, createOrder } from '../procurement/order.service.js';
 import { confirmReceipt, createReceipt } from '../procurement/receipt.service.js';
 import { actOnRequisition, createRequisition } from '../procurement/requisition.service.js';
+import { seedQuality } from '../quality/quality.seed.js';
 import { loadUserProfile } from '../users/user-profile.js';
 import { hashPassword } from '../../shared/utils/password.js';
 import { seedIdentity } from '../users/identity.seed.js';
@@ -480,5 +481,12 @@ export async function seedDemo(db: Database, password: string) {
   await seedProduction(db, {
     userId: planner,
     permissions: (await loadUserProfile(db, planner))!.permissions,
+  });
+
+  const inspector = DEMO_USERS.find((user) => user.role === 'Quality Control')!.email;
+  const inspectorId = (await db.user.findUniqueOrThrow({ where: { email: inspector } })).id;
+  await seedQuality(db, {
+    userId: inspectorId,
+    permissions: (await loadUserProfile(db, inspectorId))!.permissions,
   });
 }

@@ -173,6 +173,8 @@ model Employee {
   assignments EmployeeShiftAssignment[]
 
   productionResults ProductionResult[]
+  inspections        QualityInspection[]
+  correctiveActions  CorrectiveAction[]
 
   @@index([departmentId])
   @@map("employees")
@@ -374,6 +376,7 @@ model DefectCategory {
   description String?
   severity    DefectSeverity
   isActive    Boolean        @default(true) @map("is_active")
+  records     DefectRecord[]
 
   @@map("defect_categories")
 }
@@ -713,6 +716,7 @@ model ProductionOrder {
   results           ProductionResult[]
   consumptions      MaterialConsumption[]
   reservations      InventoryReservation[]
+  inspections        QualityInspection[]
 
   @@index([status])
   @@index([productionLineId])
@@ -745,6 +749,7 @@ model ProductionBatch {
   productionOrder   ProductionOrder    @relation(fields: [productionOrderId], references: [id])
   product           Product            @relation(fields: [productId], references: [id])
   results           ProductionResult[]
+  inspections        QualityInspection[]
 
   @@index([productionOrderId])
   @@map("production_batches")
@@ -784,4 +789,87 @@ model MaterialConsumption {
 
   @@index([productionOrderId])
   @@map("material_consumptions")
+}
+
+enum InspectionStatus {
+  PENDING
+  PASSED
+  FAILED
+  REWORK_REQUIRED
+  PARTIALLY_PASSED
+}
+
+enum CorrectiveActionStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model QualityInspection {
+  id                    String           @id @default(uuid()) @db.Uuid
+  inspectionNumber      String           @unique @map("inspection_number")
+  productionOrderId     String           @map("production_order_id") @db.Uuid
+  batchId               String           @map("batch_id") @db.Uuid
+  inspectorId           String           @map("inspector_id") @db.Uuid
+  reinspectionOfId      String?          @map("reinspection_of_id") @db.Uuid
+  sourceInventoryStatus InventoryStatus  @map("source_inventory_status")
+  inspectedQuantity     Decimal          @map("inspected_quantity") @db.Decimal(18, 4)
+  passedQuantity        Decimal          @map("passed_quantity") @db.Decimal(18, 4)
+  failedQuantity        Decimal          @map("failed_quantity") @db.Decimal(18, 4)
+  reworkQuantity        Decimal          @map("rework_quantity") @db.Decimal(18, 4)
+  status                InspectionStatus @default(PENDING)
+  inspectionDate        DateTime         @map("inspection_date") @db.Date
+  submittedAt           DateTime?        @map("submitted_at") @db.Timestamptz(3)
+  notes                 String?
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  productionOrder   ProductionOrder     @relation(fields: [productionOrderId], references: [id])
+  batch             ProductionBatch     @relation(fields: [batchId], references: [id])
+  inspector         Employee            @relation(fields: [inspectorId], references: [id])
+  reinspectionOf    QualityInspection?  @relation("Reinspection", fields: [reinspectionOfId], references: [id])
+  reinspections     QualityInspection[] @relation("Reinspection")
+  defects           DefectRecord[]
+  correctiveActions CorrectiveAction[]
+
+  @@index([batchId])
+  @@index([reinspectionOfId])
+  @@index([inspectionDate])
+  @@map("quality_inspections")
+}
+
+model DefectRecord {
+  id                  String   @id @default(uuid()) @db.Uuid
+  qualityInspectionId String   @map("quality_inspection_id") @db.Uuid
+  defectCategoryId    String   @map("defect_category_id") @db.Uuid
+  quantity            Decimal  @db.Decimal(18, 4)
+  description         String?
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  inspection QualityInspection @relation(fields: [qualityInspectionId], references: [id], onDelete: Cascade)
+  category   DefectCategory    @relation(fields: [defectCategoryId], references: [id])
+
+  @@index([qualityInspectionId])
+  @@index([defectCategoryId])
+  @@map("defect_records")
+}
+
+model CorrectiveAction {
+  id                  String                 @id @default(uuid()) @db.Uuid
+  qualityInspectionId String                 @map("quality_inspection_id") @db.Uuid
+  description         String
+  assignedToId        String                 @map("assigned_to") @db.Uuid
+  status              CorrectiveActionStatus @default(OPEN)
+  dueDate             DateTime?              @map("due_date") @db.Date
+  completedAt         DateTime?              @map("completed_at") @db.Timestamptz(3)
+  createdAt           DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  inspection QualityInspection @relation(fields: [qualityInspectionId], references: [id])
+  assignedTo Employee          @relation(fields: [assignedToId], references: [id])
+
+  @@index([qualityInspectionId])
+  @@index([status])
+  @@map("corrective_actions")
 }
