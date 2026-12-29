@@ -17,7 +17,13 @@ const counts = async () => ({
   lines: await db.productionLine.count(),
   machines: await db.machine.count(),
   assignments: await db.employeeShiftAssignment.count(),
-  stockEntries: await db.inventoryTransaction.count(),
+  // QC dispositions add their own ledger rows on top of the 500.
+  stockEntries: await db.inventoryTransaction.count({
+    where: { referenceType: { notIn: ['QC_INSPECTION', 'QC_REWORK'] } },
+  }),
+  inspections: await db.qualityInspection.count(),
+  defects: await db.defectRecord.count(),
+  correctiveActions: await db.correctiveAction.count(),
   requisitions: await db.purchaseRequisition.count(),
   orders: await db.purchaseOrder.count(),
   receipts: await db.goodsReceipt.count(),
@@ -52,6 +58,9 @@ describe('demo seed', () => {
       productionOrders: 200,
       batches: 120,
       consumptions: 120,
+      inspections: 300,
+      defects: 100,
+      correctiveActions: 20,
     });
     const byStatus = await db.productionOrder.groupBy({ by: ['status'], _count: true });
     expect(Object.fromEntries(byStatus.map((row) => [row.status, row._count]))).toEqual({
