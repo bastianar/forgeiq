@@ -41,6 +41,7 @@ const SEQUENCES = {
   GR: 'goods_receipt_number_seq',
   MO: 'production_order_number_seq',
   BATCH: 'production_batch_number_seq',
+  QC: 'quality_inspection_number_seq',
 } as const;
 
 export async function nextNumber(tx: DbClient, prefix: keyof typeof SEQUENCES): Promise<string> {

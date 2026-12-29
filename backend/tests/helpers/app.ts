@@ -33,7 +33,7 @@ export async function resetDatabase(): Promise<void> {
     purchase_requisitions,
     material_consumptions, production_results, production_batches,
     production_order_schedule_allocations, production_orders, production_schedule_exclusions,
-    production_line_schedules`;
+    production_line_schedules, corrective_actions, defect_records, quality_inspections`;
   await seedIdentity(db);
 }
 
