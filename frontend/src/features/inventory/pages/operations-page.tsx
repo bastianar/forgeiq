@@ -61,7 +61,7 @@ const OPERATIONS: Operation[] = [
     path: 'transfers',
     label: 'Transfer',
     permission: 'inventory.transfer',
-    help: 'Moves stock between warehouses and keeps its status.',
+    help: 'Moves stock between warehouses and keeps its status. Products in process, on quality hold or in rework cannot be moved.',
     fields: ['fromWarehouseId', 'toWarehouseId', 'status', 'notes'],
   },
   {
