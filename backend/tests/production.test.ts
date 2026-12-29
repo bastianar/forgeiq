@@ -448,7 +448,7 @@ describe('execution', () => {
       admin,
     );
     expect(someoneElse.status).toBe(409);
-    expect((await output(orderId, scheduleId, '1', { idempotencyKey: 'x' })).status).toBe(422);
+    expect((await output(orderId, scheduleId, '1', { idempotencyKey: 'x' })).status).toBe(400);
     const old = await output(orderId, scheduleId, '1', { productionDate: '2001-01-01' });
     expect(old.status).toBe(422);
   });
