@@ -75,10 +75,20 @@ export async function listDefects(
     take: number;
     defectCategoryId?: string | undefined;
     severity?: DefectSeverity | undefined;
+    from?: Date | undefined;
+    to?: Date | undefined;
   },
 ) {
+  const produced = {
+    ...(query.from && { gte: query.from }),
+    ...(query.to && { lte: query.to }),
+  };
   const where: Prisma.DefectRecordWhereInput = {
-    inspection: { status: { not: 'PENDING' } },
+    inspection: {
+      status: { not: 'PENDING' },
+      // The same period as the analysis: when the batch was produced.
+      ...((query.from || query.to) && { batch: { productionDate: produced } }),
+    },
     ...(query.defectCategoryId && { defectCategoryId: query.defectCategoryId }),
     ...(query.severity && { category: { severity: query.severity } }),
   };

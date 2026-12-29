@@ -81,7 +81,9 @@ export async function seedQuality(db: Database, inspector: PermittedActor) {
         },
         inspectionNumber,
       );
-      await submitInspection(db, inspector, inspection.id, at(['08:00', '09:00', '10:00'][n]!));
+      await submitInspection(db, inspector, inspection.id, {
+        occurredAt: at(['08:00', '09:00', '10:00'][n]!),
+      });
       if (plan.rework > 0) {
         reworked = inspection.id;
         await completeRework(

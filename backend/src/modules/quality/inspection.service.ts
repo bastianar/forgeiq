@@ -301,11 +301,20 @@ export function submitInspection(
   db: Database,
   actor: PermittedActor,
   id: string,
-  occurredAt?: Date,
+  options: { expectedUpdatedAt?: string | undefined; occurredAt?: Date } = {},
 ) {
+  const { expectedUpdatedAt, occurredAt } = options;
   return transaction(db, async (tx) => {
     const current = await lockInspection(tx, id);
     if (current.status !== 'PENDING') return current;
+    // Stock must move by the figures the submitter saw.
+    if (expectedUpdatedAt && Date.parse(expectedUpdatedAt) !== current.updatedAt.getTime()) {
+      throw new AppError(
+        409,
+        'INVENTORY_STATUS_CONFLICT',
+        'The inspection changed since you opened it. Review it and submit again.',
+      );
+    }
 
     const { passedQuantity, failedQuantity, reworkQuantity, inspectedQuantity } = current;
     const available = await inspectable(tx, current.batchId, current.reinspectionOfId);

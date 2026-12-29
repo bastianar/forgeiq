@@ -99,6 +99,8 @@ export interface Action {
   confirm: string;
   /** Asks for a reason; `required` refuses an empty one. */
   reason?: 'optional' | 'required';
+  /** Sent with the request. */
+  data?: object;
 }
 
 /** Status changes of one record, each confirmed first. */
@@ -117,7 +119,10 @@ export function Actions({ actions, children }: { actions: Action[]; children?: R
       await apiRequest({
         method: 'POST',
         url: action.url,
-        data: action.reason && reason.trim() ? { reason: reason.trim() } : {},
+        data: {
+          ...action.data,
+          ...(action.reason && reason.trim() && { reason: reason.trim() }),
+        },
       });
     } catch (error) {
       setFailure(error);

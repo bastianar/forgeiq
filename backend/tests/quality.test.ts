@@ -270,6 +270,38 @@ describe('rework and reinspection', () => {
   });
 });
 
+describe('guards', () => {
+  it('refuses to submit a draft that changed since it was read', async () => {
+    const id = await draft(quantities(5));
+    const seen = (await get(`inspections/${id}`)).body.data.updatedAt as string;
+    await patch(`inspections/${id}`, quantities(9));
+    const stale = await post(`inspections/${id}/submit`, { expectedUpdatedAt: seen });
+    expect(stale.status).toBe(409);
+    expect((await stock()).wip).toBe(100);
+  });
+
+  it('keeps manual reclassification from posing as a QC decision', async () => {
+    const item = await db.inventoryItem.findUniqueOrThrow({ where: { productId: ids.product } });
+    const admin = await userToken('Super Admin', false);
+    const response = await request(app)
+      .post('/api/v1/inventory/reclassifications')
+      .set(bearer(admin))
+      .send({
+        itemId: item.id,
+        warehouseId: ids.warehouse,
+        fromStatus: 'WORK_IN_PROGRESS',
+        toStatus: 'AVAILABLE',
+        quantity: '1',
+        reason: 'x',
+        referenceType: 'QC_INSPECTION',
+        referenceId: randomUUID(),
+        idempotencyKey: randomUUID(),
+      });
+    expect(response.status).toBe(400);
+    expect((await stock()).wip).toBe(100);
+  });
+});
+
 describe('defects and corrective actions', () => {
   it('lists defects of submitted inspections and tracks actions', async () => {
     const id = await draft(quantities(9, 1), {
@@ -280,6 +312,7 @@ describe('defects and corrective actions', () => {
     expect((await post('corrective-actions', action)).status).toBe(422);
     await post(`inspections/${id}/submit`);
     expect((await get('defects?severity=MEDIUM')).body.data).toHaveLength(1);
+    expect((await get('defects?from=2027-01-01')).body.data).toHaveLength(0);
     expect((await get('analysis')).body.data.byCategory[0]).toMatchObject({
       name: 'Burr',
       quantity: '2',

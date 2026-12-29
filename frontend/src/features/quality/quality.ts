@@ -40,6 +40,7 @@ export interface InspectionRow {
 export interface Inspection extends InspectionRow {
   notes: string | null;
   submittedAt: string | null;
+  updatedAt: string;
   productionOrder: { id: string; orderNumber: string };
   reinspectionOf: { id: string; inspectionNumber: string } | null;
   reinspections: {

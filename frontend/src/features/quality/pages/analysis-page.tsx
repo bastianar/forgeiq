@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { DataTable } from '@/components/data-display/data-table';
 import { Details, Pending, RecordLink } from '@/components/data-display/record';
-import { Field } from '@/components/ui/field';
 import { humanize, quantity } from '@/features/inventory/inventory';
 import { ListView } from '@/features/inventory/list-view';
 import { day } from '@/features/production/production';
@@ -27,20 +26,6 @@ function Summary() {
 
   return (
     <section className="mb-6">
-      <div className="mb-4 flex flex-wrap items-end gap-3">
-        <Field
-          label="Produced from"
-          type="date"
-          value={filters.get('from')}
-          onChange={(event) => filters.setFilter('from', event.target.value)}
-        />
-        <Field
-          label="Produced to"
-          type="date"
-          value={filters.get('to')}
-          onChange={(event) => filters.setFilter('to', event.target.value)}
-        />
-      </div>
       {!data ? (
         <Pending query={summary} />
       ) : (

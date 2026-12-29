@@ -35,6 +35,7 @@ export function Component() {
           {
             label: 'Submit inspection',
             url: `/quality/inspections/${data.id}/submit`,
+            data: { expectedUpdatedAt: data.updatedAt },
             confirm:
               'Passed units become available stock, failed units are quarantined. A submitted inspection cannot be changed.',
           },
@@ -85,7 +86,7 @@ export function Component() {
       {canInspect && Number(data.reworkRemaining) > 0 && (
         <>
           <h2 className={heading}>Rework</h2>
-          <ReworkForm inspection={data} />
+          <ReworkForm key={data.id} inspection={data} />
         </>
       )}
       {Number(data.awaitingReinspection) > 0 && (
@@ -149,7 +150,7 @@ export function Component() {
               ))}
             </ul>
           )}
-          {canManage && <CorrectiveActionForm inspectionId={data.id} />}
+          {canManage && <CorrectiveActionForm key={data.id} inspectionId={data.id} />}
         </>
       )}
     </>

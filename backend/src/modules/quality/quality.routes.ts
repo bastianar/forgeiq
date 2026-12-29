@@ -42,6 +42,7 @@ const createSchema = z.strictObject({
   ...valuesShape,
 });
 const updateSchema = z.strictObject(valuesShape);
+const submitSchema = z.strictObject({ expectedUpdatedAt: z.iso.datetime().optional() }).default({});
 const reworkSchema = z.strictObject({
   quantity: decimal(14, 4, { positive: true }),
   idempotencyKey: z.string().trim().min(8).max(100),
@@ -61,6 +62,8 @@ const defectQuery = z.strictObject({
   ...paginationShape,
   defectCategoryId: id.optional(),
   severity: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).optional(),
+  from: date.optional(),
+  to: date.optional(),
 });
 const periodQuery = z.strictObject({ from: date.optional(), to: date.optional() });
 
@@ -139,10 +142,18 @@ export function qualityRouter(db: Database, env: Env): Router {
       sendSuccess(res, updated, 'Inspection saved');
     },
   );
-  router.post(`${root}/:id/submit`, ...inspect, validate({ params }), async (req, res) => {
-    const result = await inspections.submitInspection(db, actorOf(req, res), input(res).params.id);
-    sendSuccess(res, result, 'Inspection submitted');
-  });
+  router.post(
+    `${root}/:id/submit`,
+    ...inspect,
+    validate({ params, body: submitSchema }),
+    async (req, res) => {
+      const { params: path, body } = input<z.infer<typeof submitSchema>>(res);
+      const result = await inspections.submitInspection(db, actorOf(req, res), path.id, {
+        expectedUpdatedAt: body.expectedUpdatedAt,
+      });
+      sendSuccess(res, result, 'Inspection submitted');
+    },
+  );
   router.post(
     `${root}/:id/complete-rework`,
     ...inspect,
