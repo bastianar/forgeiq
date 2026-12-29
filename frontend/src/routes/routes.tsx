@@ -257,6 +257,45 @@ export const routes: RouteObject[] = [
                   lazy: () => import('@/features/production/pages/schedule-form-page'),
                 },
               ]),
+              guarded('quality.read', [
+                {
+                  path: 'quality/batches',
+                  handle: { crumb: 'Batches' },
+                  lazy: () => import('@/features/quality/pages/batches-page'),
+                },
+                {
+                  path: 'quality/inspections',
+                  handle: { crumb: 'Inspections' },
+                  lazy: () => import('@/features/quality/pages/inspections-page'),
+                },
+                {
+                  path: 'quality/inspections/:id',
+                  handle: { crumb: 'Inspection' },
+                  lazy: () => import('@/features/quality/pages/inspection-page'),
+                },
+                {
+                  path: 'quality/analysis',
+                  handle: { crumb: 'Defect analysis' },
+                  lazy: () => import('@/features/quality/pages/analysis-page'),
+                },
+                {
+                  path: 'quality/actions',
+                  handle: { crumb: 'Corrective actions' },
+                  lazy: () => import('@/features/quality/pages/actions-page'),
+                },
+              ]),
+              guarded('quality.inspect', [
+                {
+                  path: 'quality/inspections/new',
+                  handle: { crumb: 'New inspection' },
+                  lazy: () => import('@/features/quality/pages/inspection-form-page'),
+                },
+                {
+                  path: 'quality/inspections/:id/edit',
+                  handle: { crumb: 'Edit inspection' },
+                  lazy: () => import('@/features/quality/pages/inspection-form-page'),
+                },
+              ]),
               guarded('procurement.receive', [
                 {
                   path: 'procurement/receipts/new',

@@ -14,6 +14,12 @@ import { apiRequest, toApiError } from '@/services/api-client';
 
 /** Colours follow UI_UX_GUIDELINES.md; the text always carries the meaning. */
 const TONES: Record<string, string> = {
+  PENDING: 'border-amber-600 text-amber-800 dark:text-amber-300',
+  OPEN: 'border-amber-600 text-amber-800 dark:text-amber-300',
+  PARTIALLY_PASSED: 'border-amber-600 text-amber-800 dark:text-amber-300',
+  REWORK_REQUIRED: 'border-amber-600 text-amber-800 dark:text-amber-300',
+  PASSED: 'border-green-600 text-green-800 dark:text-green-300',
+  FAILED: 'border-red-600 text-red-800 dark:text-red-300',
   PENDING_APPROVAL: 'border-amber-600 text-amber-800 dark:text-amber-300',
   PARTIALLY_RECEIVED: 'border-amber-600 text-amber-800 dark:text-amber-300',
   CLOSED_SHORT: 'border-amber-600 text-amber-800 dark:text-amber-300',
@@ -118,7 +124,7 @@ export function Actions({ actions, children }: { actions: Action[]; children?: R
     } finally {
       // The record may have changed even when the request failed.
       await Promise.all(
-        ['procurement', 'production', 'inventory'].map((domain) =>
+        ['procurement', 'production', 'quality', 'inventory'].map((domain) =>
           queryClient.invalidateQueries({ queryKey: queryKeys.all(domain) }),
         ),
       );
