@@ -24,6 +24,10 @@ const counts = async () => ({
   inspections: await db.qualityInspection.count(),
   defects: await db.defectRecord.count(),
   correctiveActions: await db.correctiveAction.count(),
+  workOrders: await db.maintenanceWorkOrder.count(),
+  downtime: await db.machineDowntime.count(),
+  openDowntime: await db.machineDowntime.count({ where: { endTime: null } }),
+  outOfService: await db.machine.count({ where: { status: { in: ['BREAKDOWN', 'MAINTENANCE'] } } }),
   requisitions: await db.purchaseRequisition.count(),
   orders: await db.purchaseOrder.count(),
   receipts: await db.goodsReceipt.count(),
@@ -61,6 +65,9 @@ describe('demo seed', () => {
       inspections: 300,
       defects: 100,
       correctiveActions: 20,
+      workOrders: 100,
+      openDowntime: 2,
+      outOfService: 2,
     });
     const byStatus = await db.productionOrder.groupBy({ by: ['status'], _count: true });
     expect(Object.fromEntries(byStatus.map((row) => [row.status, row._count]))).toEqual({
