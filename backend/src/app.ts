@@ -12,6 +12,7 @@ import { inventoryRouter } from './modules/inventory/inventory.routes.js';
 import { masterDataRouter } from './modules/master-data/master-data.routes.js';
 import { procurementRouter } from './modules/procurement/procurement.routes.js';
 import { productionRouter } from './modules/production/production.routes.js';
+import { maintenanceRouter } from './modules/maintenance/maintenance.routes.js';
 import { qualityRouter } from './modules/quality/quality.routes.js';
 import { userRouter } from './modules/users/user.routes.js';
 import type { Database } from './shared/db/prisma.js';
@@ -56,6 +57,7 @@ export function createApp({
   app.use('/api/v1', procurementRouter(db, env));
   app.use('/api/v1', productionRouter(db, env));
   app.use('/api/v1', qualityRouter(db, env));
+  app.use('/api/v1', maintenanceRouter(db, env));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

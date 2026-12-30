@@ -28,6 +28,10 @@ const TONES: Record<string, string> = {
   CONFIRMED: 'border-green-600 text-green-800 dark:text-green-300',
   PLANNED: 'border-blue-600 text-blue-800 dark:text-blue-300',
   IN_PROGRESS: 'border-amber-600 text-amber-800 dark:text-amber-300',
+  OPERATIONAL: 'border-green-600 text-green-800 dark:text-green-300',
+  IDLE: 'border-blue-600 text-blue-800 dark:text-blue-300',
+  MAINTENANCE: 'border-amber-600 text-amber-800 dark:text-amber-300',
+  BREAKDOWN: 'border-red-600 text-red-800 dark:text-red-300',
   SENT: 'border-blue-600 text-blue-800 dark:text-blue-300',
   REJECTED: 'border-red-600 text-red-800 dark:text-red-300',
   CANCELLED: 'border-red-600 text-red-800 dark:text-red-300',
@@ -94,8 +98,9 @@ export function Details({ rows }: { rows: [string, ReactNode][] }) {
 
 export interface Action {
   label: string;
-  /** API path to POST to. */
+  /** API path the request goes to. */
   url: string;
+  method?: 'POST' | 'PATCH';
   confirm: string;
   /** Asks for a reason; `required` refuses an empty one. */
   reason?: 'optional' | 'required';
@@ -117,7 +122,7 @@ export function Actions({ actions, children }: { actions: Action[]; children?: R
     setFailure(null);
     try {
       await apiRequest({
-        method: 'POST',
+        method: action.method ?? 'POST',
         url: action.url,
         data: {
           ...action.data,
@@ -129,7 +134,7 @@ export function Actions({ actions, children }: { actions: Action[]; children?: R
     } finally {
       // The record may have changed even when the request failed.
       await Promise.all(
-        ['procurement', 'production', 'quality', 'inventory'].map((domain) =>
+        ['procurement', 'production', 'quality', 'inventory', 'maintenance'].map((domain) =>
           queryClient.invalidateQueries({ queryKey: queryKeys.all(domain) }),
         ),
       );
