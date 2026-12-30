@@ -220,6 +220,9 @@ Inspection submission validates inspected = passed + failed + rework. `POST /qua
 | GET | `/maintenance/machines` | `maintenance.read` |
 | GET | `/maintenance/machines/:id` | `maintenance.read` |
 | GET | `/maintenance/work-orders` | `maintenance.read` |
+| GET | `/maintenance/work-orders/:id` | `maintenance.read` |
+| GET | `/maintenance/verifications` | `maintenance.read` |
+| GET | `/maintenance/technician-options` | `maintenance.manage` |
 | POST | `/maintenance/work-orders` | `maintenance.create` |
 | PATCH | `/maintenance/work-orders/:id` | `maintenance.manage` |
 | POST | `/maintenance/work-orders/:id/start` | `maintenance.manage` |
@@ -235,6 +238,8 @@ Recording downtime, completing a work order, and verifying readiness are separat
 - `POST /maintenance/downtime` accepts machine, optional work order, `startTime`, `downtimeType`, `isLineStopping`, `reason`, and `machineStatus` (`MAINTENANCE` or `BREAKDOWN`). It does not accept `endTime`.
 - Completing a work order does not end downtime or return the machine to service.
 - `verify-readiness` accepts `result` (`PASSED` or `FAILED`), `resultingStatus` (`OPERATIONAL` or `IDLE`, required when passed), and `notes`. It is rejected while the machine has an `IN_PROGRESS` work order, or an open downtime whose linked work order is not `COMPLETED` or `CANCELLED`. `PASSED` ends all open downtime of the machine at the verification time and sets the machine status. `FAILED` is recorded and leaves downtime and status unchanged.
+
+`PATCH` on a work order edits it, assigns a technician (`assignedToId`) and approves or cancels it (`status`). Title, description and type are fixed once approved, a finished work order cannot change, and starting needs a technician. Starting and completing change neither downtime nor the machine status. A machine's downtime intervals never overlap, so it has at most one open downtime; `startTime` cannot be in the future. `verify-readiness` is refused when the machine is already in service. A machine with downtime history cannot move to another line, and one with open downtime cannot be deactivated.
 
 Machine state and downtime must remain consistent with these actions. Work-order transitions are OPEN→APPROVED/CANCELLED, APPROVED→IN_PROGRESS/CANCELLED, and IN_PROGRESS→COMPLETED; terminal states cannot be reopened through ordinary API actions.
 
