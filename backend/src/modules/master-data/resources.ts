@@ -297,6 +297,19 @@ const machine: Resource = {
     if (next && next !== existing?.productionLineId) {
       await requireUsable(tx, 'production_lines', next, 'productionLineId', 'Production line');
     }
+    if (!existing) return;
+    const machineId = existing.id as string;
+    // Downtime counts against the line the machine stood on, so history pins it there.
+    if (next && next !== existing.productionLineId) {
+      if (await tx.machineDowntime.findFirst({ where: { machineId } })) {
+        throw invalid('productionLineId', 'A machine with downtime history cannot change line');
+      }
+    }
+    if (input.isActive === false) {
+      if (await tx.machineDowntime.findFirst({ where: { machineId, endTime: null } })) {
+        throw invalid('isActive', 'Verify the machine ready before deactivating it');
+      }
+    }
   },
 };
 

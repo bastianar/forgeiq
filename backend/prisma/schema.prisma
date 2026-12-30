@@ -35,6 +35,9 @@ model User {
   productionOrders ProductionOrder[]
   lineSchedules    ProductionLineSchedule[]
 
+  approvedWorkOrders     MaintenanceWorkOrder[]
+  readinessVerifications MachineReadinessVerification[]
+
   @@map("users")
 }
 
@@ -173,8 +176,9 @@ model Employee {
   assignments EmployeeShiftAssignment[]
 
   productionResults ProductionResult[]
-  inspections        QualityInspection[]
-  correctiveActions  CorrectiveAction[]
+  inspections       QualityInspection[]
+  correctiveActions CorrectiveAction[]
+  workOrders        MaintenanceWorkOrder[]
 
   @@index([departmentId])
   @@map("employees")
@@ -365,6 +369,10 @@ model Machine {
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   productionLine   ProductionLine @relation(fields: [productionLineId], references: [id])
+
+  workOrders    MaintenanceWorkOrder[]
+  downtime      MachineDowntime[]
+  verifications MachineReadinessVerification[]
 
   @@index([productionLineId])
   @@map("machines")
@@ -716,7 +724,7 @@ model ProductionOrder {
   results           ProductionResult[]
   consumptions      MaterialConsumption[]
   reservations      InventoryReservation[]
-  inspections        QualityInspection[]
+  inspections       QualityInspection[]
 
   @@index([status])
   @@index([productionLineId])
@@ -739,17 +747,17 @@ model ProductionOrderScheduleAllocation {
 }
 
 model ProductionBatch {
-  id                String             @id @default(uuid()) @db.Uuid
-  batchNumber       String             @unique @map("batch_number")
-  productionOrderId String             @map("production_order_id") @db.Uuid
-  productId         String             @map("product_id") @db.Uuid
-  quantityProduced  Decimal            @map("quantity_produced") @db.Decimal(18, 4)
-  productionDate    DateTime           @map("production_date") @db.Date
-  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  productionOrder   ProductionOrder    @relation(fields: [productionOrderId], references: [id])
-  product           Product            @relation(fields: [productId], references: [id])
+  id                String              @id @default(uuid()) @db.Uuid
+  batchNumber       String              @unique @map("batch_number")
+  productionOrderId String              @map("production_order_id") @db.Uuid
+  productId         String              @map("product_id") @db.Uuid
+  quantityProduced  Decimal             @map("quantity_produced") @db.Decimal(18, 4)
+  productionDate    DateTime            @map("production_date") @db.Date
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  productionOrder   ProductionOrder     @relation(fields: [productionOrderId], references: [id])
+  product           Product             @relation(fields: [productId], references: [id])
   results           ProductionResult[]
-  inspections        QualityInspection[]
+  inspections       QualityInspection[]
 
   @@index([productionOrderId])
   @@map("production_batches")
@@ -872,4 +880,95 @@ model CorrectiveAction {
   @@index([qualityInspectionId])
   @@index([status])
   @@map("corrective_actions")
+}
+
+enum MaintenanceType {
+  PREVENTIVE
+  CORRECTIVE
+  EMERGENCY
+}
+
+enum WorkOrderStatus {
+  OPEN
+  APPROVED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum DowntimeType {
+  PLANNED
+  UNPLANNED
+}
+
+enum ReadinessResult {
+  PASSED
+  FAILED
+}
+
+model MaintenanceWorkOrder {
+  id              String          @id @default(uuid()) @db.Uuid
+  workOrderNumber String          @unique @map("work_order_number")
+  machineId       String          @map("machine_id") @db.Uuid
+  assignedToId    String?         @map("assigned_to") @db.Uuid
+  approvedById    String?         @map("approved_by") @db.Uuid
+  approvedAt      DateTime?       @map("approved_at") @db.Timestamptz(3)
+  title           String
+  description     String
+  maintenanceType MaintenanceType @map("maintenance_type")
+  status          WorkOrderStatus @default(OPEN)
+  scheduledDate   DateTime?       @map("scheduled_date") @db.Date
+  startedAt       DateTime?       @map("started_at") @db.Timestamptz(3)
+  completedAt     DateTime?       @map("completed_at") @db.Timestamptz(3)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  machine    Machine           @relation(fields: [machineId], references: [id])
+  assignedTo Employee?         @relation(fields: [assignedToId], references: [id])
+  approvedBy User?             @relation(fields: [approvedById], references: [id])
+  downtime   MachineDowntime[]
+
+  @@index([machineId])
+  @@index([status])
+  @@map("maintenance_work_orders")
+}
+
+model MachineDowntime {
+  id                     String       @id @default(uuid()) @db.Uuid
+  machineId              String       @map("machine_id") @db.Uuid
+  workOrderId            String?      @map("maintenance_work_order_id") @db.Uuid
+  startTime              DateTime     @map("start_time") @db.Timestamptz(3)
+  endTime                DateTime?    @map("end_time") @db.Timestamptz(3)
+  durationMinutes        Decimal?     @map("duration_minutes") @db.Decimal(12, 2)
+  downtimeType           DowntimeType @map("downtime_type")
+  isLineStopping         Boolean      @default(true) @map("is_line_stopping")
+  reason                 String
+  closedByVerificationId String?      @map("closed_by_verification_id") @db.Uuid
+  createdAt              DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  machine              Machine                       @relation(fields: [machineId], references: [id])
+  workOrder            MaintenanceWorkOrder?         @relation(fields: [workOrderId], references: [id])
+  closedByVerification MachineReadinessVerification? @relation(fields: [closedByVerificationId], references: [id])
+
+  @@index([machineId, startTime, endTime])
+  @@index([downtimeType, isLineStopping, startTime])
+  @@map("machine_downtime")
+}
+
+model MachineReadinessVerification {
+  id              String          @id @default(uuid()) @db.Uuid
+  machineId       String          @map("machine_id") @db.Uuid
+  result          ReadinessResult
+  resultingStatus MachineStatus?  @map("resulting_status")
+  notes           String?
+  verifiedById    String          @map("verified_by") @db.Uuid
+  verifiedAt      DateTime        @map("verified_at") @db.Timestamptz(3)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  machine    Machine           @relation(fields: [machineId], references: [id])
+  verifiedBy User              @relation(fields: [verifiedById], references: [id])
+  closed     MachineDowntime[]
+
+  @@index([machineId, verifiedAt])
+  @@map("machine_readiness_verifications")
 }
