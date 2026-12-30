@@ -71,7 +71,12 @@ export const NAVIGATION: NavSection[] = [
   {
     label: 'Maintenance',
     icon: Wrench,
-    items: [{ label: 'Machines', to: '/maintenance/machines', permission: 'maintenance.read' }],
+    items: [
+      { label: 'Machine status', to: '/maintenance/status', permission: 'maintenance.read' },
+      { label: 'Work orders', to: '/maintenance/work-orders', permission: 'maintenance.read' },
+      { label: 'Downtime', to: '/maintenance/downtime', permission: 'maintenance.read' },
+      { label: 'Machines', to: '/maintenance/machines', permission: 'maintenance.read' },
+    ],
   },
   {
     label: 'Procurement',

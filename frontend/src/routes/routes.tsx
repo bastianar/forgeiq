@@ -296,6 +296,47 @@ export const routes: RouteObject[] = [
                   lazy: () => import('@/features/quality/pages/inspection-form-page'),
                 },
               ]),
+              guarded('maintenance.read', [
+                {
+                  path: 'maintenance/status',
+                  handle: { crumb: 'Machine status' },
+                  lazy: () => import('@/features/maintenance/pages/status-page'),
+                },
+                {
+                  path: 'maintenance/status/:id',
+                  handle: { crumb: 'Machine' },
+                  lazy: () => import('@/features/maintenance/pages/machine-page'),
+                },
+                {
+                  path: 'maintenance/work-orders',
+                  handle: { crumb: 'Work orders' },
+                  lazy: () => import('@/features/maintenance/pages/work-orders-page'),
+                },
+                {
+                  path: 'maintenance/work-orders/:id',
+                  handle: { crumb: 'Work order' },
+                  lazy: () => import('@/features/maintenance/pages/work-order-page'),
+                },
+                {
+                  path: 'maintenance/downtime',
+                  handle: { crumb: 'Downtime' },
+                  lazy: () => import('@/features/maintenance/pages/downtime-page'),
+                },
+              ]),
+              guarded('maintenance.create', [
+                {
+                  path: 'maintenance/work-orders/new',
+                  handle: { crumb: 'New work order' },
+                  lazy: () => import('@/features/maintenance/pages/work-order-form-page'),
+                },
+              ]),
+              guarded('maintenance.manage', [
+                {
+                  path: 'maintenance/downtime/new',
+                  handle: { crumb: 'Record downtime' },
+                  lazy: () => import('@/features/maintenance/pages/downtime-form-page'),
+                },
+              ]),
               guarded('procurement.receive', [
                 {
                   path: 'procurement/receipts/new',
