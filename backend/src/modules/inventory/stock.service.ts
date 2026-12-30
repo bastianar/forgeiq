@@ -57,6 +57,8 @@ export interface StockResult {
   replayed: boolean;
 }
 
+const PRODUCTION_STATUSES: InventoryStatus[] = ['WORK_IN_PROGRESS', 'QC_HOLD', 'REWORK'];
+
 /** The ledger rows an operation produces. Balances follow from them. */
 function plan(operation: StockOperation): Movement[] {
   const base = {
@@ -190,6 +192,13 @@ async function checkReferences(tx: DbClient, operation: StockOperation): Promise
     }
   };
   if (operation.kind === 'transfer') {
+    // Quality control decides a batch from the stock in the warehouse that produced it.
+    if (item.productId && PRODUCTION_STATUSES.includes(operation.status)) {
+      throw invalid(
+        'status',
+        'Products in process, on quality hold or in rework cannot be transferred',
+      );
+    }
     await exists(operation.fromWarehouseId, 'fromWarehouseId');
     await requireUsable(tx, 'warehouses', operation.toWarehouseId, 'toWarehouseId', 'Warehouse');
   } else if (addsStock) {

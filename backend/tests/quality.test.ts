@@ -280,6 +280,26 @@ describe('guards', () => {
     expect((await stock()).wip).toBe(100);
   });
 
+  it('keeps product stock awaiting quality control in its warehouse', async () => {
+    const item = await db.inventoryItem.findUniqueOrThrow({ where: { productId: ids.product } });
+    const elsewhere = await db.warehouse.create({
+      data: { warehouseCode: 'WH-X', name: 'Elsewhere', location: 'Karawang' },
+    });
+    const response = await request(app)
+      .post('/api/v1/inventory/transfers')
+      .set(bearer(await userToken('Super Admin', false)))
+      .send({
+        itemId: item.id,
+        fromWarehouseId: ids.warehouse,
+        toWarehouseId: elsewhere.id,
+        status: 'WORK_IN_PROGRESS',
+        quantity: '1',
+        idempotencyKey: randomUUID(),
+      });
+    expect(response.status).toBe(422);
+    expect((await stock()).wip).toBe(100);
+  });
+
   it('keeps manual reclassification from posing as a QC decision', async () => {
     const item = await db.inventoryItem.findUniqueOrThrow({ where: { productId: ids.product } });
     const admin = await userToken('Super Admin', false);
