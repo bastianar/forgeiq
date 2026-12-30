@@ -29,21 +29,21 @@ import { fetchPage } from '@/features/master-data/services/api';
 import { queryKeys } from '@/lib/query-keys';
 import { useCan } from '@/stores/auth-store';
 
-function VerifyForm({ machineId }: { machineId: string }) {
+function VerifyForm({ machineId, onSaved }: { machineId: string; onSaved: (ok: boolean) => void }) {
   const { save, failure, busy } = useSave();
   const [values, setValues] = useState({ result: 'PASSED', resultingStatus: 'IDLE', notes: '' });
-  const [saved, setSaved] = useState(false);
   const passed = values.result === 'PASSED';
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    setSaved(false);
+    onSaved(false);
     const done = await save('POST', `/maintenance/machines/${machineId}/verify-readiness`, {
       result: values.result,
       notes: values.notes.trim() || null,
       ...(passed && { resultingStatus: values.resultingStatus }),
     });
-    if (done) setSaved(true);
+    // A pass removes this form, so the page shows the confirmation.
+    if (done) onSaved(true);
   }
 
   return (
@@ -79,7 +79,6 @@ function VerifyForm({ machineId }: { machineId: string }) {
           A pass ends the open downtime now. A failure is recorded and changes nothing else.
         </p>
         <FormError error={failure} />
-        <SuccessMessage show={saved}>Verification recorded.</SuccessMessage>
         <Button type="submit" disabled={busy}>
           Record verification
         </Button>
@@ -137,6 +136,7 @@ export function Component() {
   const canManage = useCan('maintenance.manage');
   const canCreate = useCan('maintenance.create');
   const machine = useRecord<Machine>('/maintenance/machines', id);
+  const [verified, setVerified] = useState<string | null>(null);
   const data = machine.data;
   if (!data) return <Pending query={machine} />;
   const down = data.status === 'MAINTENANCE' || data.status === 'BREAKDOWN';
@@ -168,9 +168,14 @@ export function Component() {
       {canManage && down && (
         <section className="mt-6">
           <h2 className="mb-2 text-lg font-semibold">Readiness verification</h2>
-          <VerifyForm key={data.id} machineId={data.id} />
+          <VerifyForm
+            key={data.id}
+            machineId={data.id}
+            onSaved={(ok) => setVerified(ok ? data.id : null)}
+          />
         </section>
       )}
+      <SuccessMessage show={verified === data.id}>Verification recorded.</SuccessMessage>
       <History<Downtime>
         title="Downtime"
         path="/maintenance/downtime"

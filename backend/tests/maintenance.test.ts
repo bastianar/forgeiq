@@ -109,6 +109,13 @@ describe('work orders', () => {
     expect(await machineStatus()).toBe('OPERATIONAL');
   });
 
+  it('does not start work on a deactivated machine', async () => {
+    const id = await workOrder();
+    await patch(`work-orders/${id}`, { status: 'APPROVED', assignedToId: ids.technician });
+    await db.machine.update({ where: { id: ids.machine }, data: { isActive: false } });
+    expect((await post(`work-orders/${id}/start`)).status).toBe(422);
+  });
+
   it('keeps maintenance changes to maintenance staff', async () => {
     const id = await workOrder();
     expect((await get('work-orders', viewer)).body.data).toHaveLength(1);

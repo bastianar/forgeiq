@@ -94,6 +94,8 @@ export function recordDowntime(
       throw invalid('startTime', 'Downtime cannot start in the future');
     }
     if (input.workOrderId) {
+      // Held so the order cannot be cancelled while downtime is being linked to it.
+      await lockRow(tx, 'maintenance_work_orders', input.workOrderId);
       const order = await tx.maintenanceWorkOrder.findUnique({ where: { id: input.workOrderId } });
       if (!order || order.machineId !== machine.id) {
         throw invalid('workOrderId', 'Choose a work order of this machine');

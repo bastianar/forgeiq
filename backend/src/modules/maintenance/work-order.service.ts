@@ -167,6 +167,7 @@ export function advanceWorkOrder(
     let data: Prisma.MaintenanceWorkOrderUpdateInput;
     if (step === 'start') {
       requireStatus(current, ['APPROVED'], 'start a work order');
+      await requireUsable(tx, 'machines', current.machineId, 'machineId', 'Machine');
       if (!current.assignedToId) throw invalid('assignedToId', 'Assign a technician first');
       data = { status: 'IN_PROGRESS', startedAt: new Date() };
     } else {

@@ -105,5 +105,6 @@ test('a breakdown is repaired and the machine is verified ready', async ({ page,
   await expect(page.getByRole('definition').filter({ hasText: 'Breakdown' })).toBeVisible();
   await page.getByRole('button', { name: 'Record verification' }).click();
   await expect(page.getByRole('definition').filter({ hasText: 'Idle' })).toBeVisible();
+  await expect(page.getByText('Verification recorded.')).toBeVisible();
   await expect(page.getByRole('cell', { name: 'Passed' })).toBeVisible();
 });
