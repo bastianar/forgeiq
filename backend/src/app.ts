@@ -42,8 +42,10 @@ export function createApp({
     cors({
       origin: env.FRONTEND_URL,
       credentials: true,
-      methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       allowedHeaders: ['Authorization', 'Content-Type', 'X-CSRF-Token'],
+      // Downloads carry their file name here.
+      exposedHeaders: ['Content-Disposition'],
     }),
   );
   app.use(express.json({ limit: '100kb' }));
