@@ -376,9 +376,10 @@ export async function seedDemo(db: Database, password: string) {
         sku,
         name: `${family.name} type ${'ABC'[Math.floor(i / PART_FAMILIES.length)]}`,
         category: family.category,
-        unit: 'pcs',
+        // Demo orders run a few lots a shift, each taking over an hour.
+        unit: 'lot',
         standardCost: 85_000 + i * 7_500,
-        idealCycleTimeSeconds: 30 + (i % 10) * 6,
+        idealCycleTimeSeconds: 4500 + (i % 10) * 120,
         inventoryItem: { create: { itemType: 'PRODUCT' } },
       },
     });
