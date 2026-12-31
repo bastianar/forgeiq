@@ -337,6 +337,20 @@ export const routes: RouteObject[] = [
                   lazy: () => import('@/features/maintenance/pages/downtime-form-page'),
                 },
               ]),
+              guarded('analytics.read', [
+                {
+                  path: 'analytics/oee',
+                  handle: { crumb: 'OEE' },
+                  lazy: () => import('@/features/reports/pages/oee-page'),
+                },
+              ]),
+              guarded('reports.read', [
+                {
+                  path: 'reports',
+                  handle: { crumb: 'Reports' },
+                  lazy: () => import('@/features/reports/pages/reports-page'),
+                },
+              ]),
               guarded('procurement.receive', [
                 {
                   path: 'procurement/receipts/new',
