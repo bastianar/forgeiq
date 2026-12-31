@@ -104,6 +104,8 @@ Applies to departments, employees, shifts, products, materials, warehouses, prod
 | GET | `/dashboard/employees` | `dashboard.read` + `employees.read` |
 | GET | `/dashboard/recent-activities` | `dashboard.read` |
 
+Filters are `from` and `to` (Asia/Jakarta calendar dates, at most 366 days; default the 30 days ending today), `productionLineId` and `warehouseId`. Production figures and OEE count confirmed shifts, by work date, that have already ended. Inventory figures are the present stock. `GET /dashboard/summary` includes OEE only for a user who reads production, maintenance and quality, and the OEE endpoint requires all three. Recent activity comes from the audit log, shows module, action, record type and time only, and excludes sign-ins and user administration.
+
 Accept date range and authorized dimension filters where relevant. KPI definitions follow PRD and Database Schema. Production Achievement at line/shift/period level uses schedule allocation targets for that same period, not the full target of multi-shift orders. Quality pass/defect metrics must use final batch dispositions and must not sum inspection quantities across reinspection chains. Dashboard aggregation and recent activities must include only domains the current user is permitted to read; `dashboard.read` alone does not grant access to every underlying domain.
 
 ## 5. Production
@@ -306,7 +308,7 @@ GET endpoints:
 - `/analytics/defect-analysis`
 - `/analytics/inventory-turnover`
 
-Report reads require `reports.read` plus read permission for each underlying domain included; exports require `reports.export` plus the same domain access. Analytics endpoints require `analytics.read` plus read permission for the underlying domains. Return period, filters, units, currency (IDR), business timezone (`Asia/Jakarta`), and KPI metadata. OEE is final only when the included output has final QC disposition; otherwise return a provisional flag or N/A with explanation. Return N/A or an explicit unavailable state when data is insufficient. In v1, inventory turnover returns `value: null`, `status: "NOT_AVAILABLE"`, and a `reason` stating that the costing method and data are not yet defined. Export is `GET /reports/:reportType/export` and is permission-checked independently.
+Report reads require `reports.read` plus read permission for each underlying domain included; exports require `reports.export` plus the same domain access. Analytics endpoints require `analytics.read` plus read permission for the underlying domains. Return period, filters, units, currency (IDR), business timezone (`Asia/Jakarta`), and KPI metadata. OEE is final only when the included output has final QC disposition; otherwise return a provisional flag or N/A with explanation. Return N/A or an explicit unavailable state when data is insufficient. In v1, inventory turnover returns `value: null`, `status: "NOT_AVAILABLE"`, and a `reason` stating that the costing method and data are not yet defined. Export is `GET /reports/:reportType/export` and is permission-checked independently. `:reportType` is `production`, `inventory`, `quality`, `maintenance` or `procurement`. Reports accept `page`, `limit`, `search`, `from`, `to`, `sortOrder` and `sortBy` (a column key of that report, listed in `meta.columns`); the inventory report is current stock and ignores dates. Exports are CSV (UTF-8 with a byte order mark), contain every row of the filters, neutralise text that a spreadsheet would read as a formula, and are audited.
 
 ## 12. AI Assistant
 | Method | Endpoint | Permission |
