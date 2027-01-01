@@ -275,6 +275,23 @@ describe('OEE', () => {
     expect(production.achievement.value).toBe('95.24');
   });
 
+  it('limits quality figures to the chosen production line', async () => {
+    await output((await schedule()).id, {
+      cycle: 60,
+      planned: 10,
+      produced: 10,
+      passed: 9,
+      failed: 1,
+    });
+    const other = await db.productionLine.create({
+      data: { lineCode: 'L-2', name: 'Line 2', capacityPerShift: 1 },
+    });
+    const quality = async (line: string) =>
+      (await get(`dashboard/quality?${RANGE}&productionLineId=${line}`)).body.data;
+    expect(await quality(ids.line)).toMatchObject({ passed: '9', failed: '1' });
+    expect(await quality(other.id)).toMatchObject({ passed: '0', failed: '0' });
+  });
+
   it('subtracts exclusions once and only unplanned line-stopping downtime, unioned', async () => {
     const shift = await schedule();
     await db.productionScheduleExclusion.create({
@@ -427,6 +444,40 @@ describe('inventory figures and reports', () => {
     expect(file.text).toContain('"\'=HYPERLINK(""x""), steel"');
     expect(await db.auditLog.count({ where: { action: 'EXPORT' } })).toBe(1);
     expect((await get('reports/nothing/export')).status).toBe(400);
+  });
+
+  it('keeps low stock company-wide under a warehouse filter', async () => {
+    await stock();
+    const other = await db.warehouse.create({
+      data: { warehouseCode: 'WH-2', name: 'Other', location: 'Bekasi' },
+    });
+    const data = (await get(`dashboard/inventory?warehouseId=${other.id}`)).body.data;
+    expect(data.inventoryValue).toBe('0.00');
+    expect(data.lowStock).toEqual([expect.objectContaining({ available: '40' })]);
+  });
+
+  it('counts downtime that is still open in the maintenance report', async () => {
+    const order = await db.maintenanceWorkOrder.create({
+      data: {
+        workOrderNumber: 'WO-1',
+        machineId: ids.machines[0]!,
+        title: 'Spindle',
+        description: 'Spindle stopped',
+        maintenanceType: 'CORRECTIVE',
+        scheduledDate: date('2026-03-02'),
+      },
+    });
+    await db.machineDowntime.create({
+      data: {
+        machineId: ids.machines[0]!,
+        workOrderId: order.id,
+        startTime: new Date(Date.now() - 120 * 60_000),
+        downtimeType: 'UNPLANNED',
+        reason: 'Stop',
+      },
+    });
+    const response = await get(`reports/maintenance?${RANGE}`);
+    expect(Number(response.body.data[0].downtimeMinutes)).toBeGreaterThanOrEqual(120);
   });
 
   it('serves every report', async () => {

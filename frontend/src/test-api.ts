@@ -32,6 +32,11 @@ export function fakeApi(handlers: Record<string, Handler> = {}) {
   const all: Record<string, Handler> = {
     'GET /auth/csrf': () => ({ data: { csrfToken: 'csrf-1' } }),
     'POST /auth/refresh': () => session(),
+    // The landing page; without these its error states add alerts of their own.
+    'GET /dashboard/summary': () => ({
+      data: { period: { from: '2026-03-01', to: '2026-03-30' }, sections: {} },
+    }),
+    'GET /dashboard/recent-activities': () => ({ data: [] }),
     ...handlers,
   };
 

@@ -173,6 +173,7 @@ export const REPORTS = {
         },
         include: { machine: true, downtime: true },
       });
+      const now = Date.now();
       return orders.map((order) => ({
         workOrderNumber: order.workOrderNumber,
         machine: order.machine.machineCode,
@@ -180,7 +181,12 @@ export const REPORTS = {
         type: order.maintenanceType,
         status: order.status,
         scheduledDate: order.scheduledDate ? toDate(order.scheduledDate) : null,
-        downtimeMinutes: sum(order.downtime.map((d) => d.durationMinutes ?? zero))
+        // An open downtime has no duration yet; count it up to now.
+        downtimeMinutes: sum(
+          order.downtime.map(
+            (d) => d.durationMinutes ?? new Decimal(now - d.startTime.getTime()).dividedBy(60_000),
+          ),
+        )
           .toDecimalPlaces(0)
           .toString(),
       }));

@@ -12,8 +12,8 @@ const counts = <T extends string>(rows: { status: T; _count: number }[]) =>
 
 /** Stock as it is now; the period does not apply to it. */
 export async function inventorySummary(db: Database, warehouseId?: string) {
+  // Minimum stock is company-wide, so low stock ignores the warehouse filter.
   const balances = await db.inventoryBalance.findMany({
-    where: warehouseId ? { warehouseId } : {},
     include: { item: { include: { material: true, product: true } } },
   });
   let total = zero;
@@ -22,6 +22,12 @@ export async function inventorySummary(db: Database, warehouseId?: string) {
   const byStatus = new Map<string, Decimal>();
   const free = new Map<string, Decimal>();
   for (const balance of balances) {
+    const { materialId } = balance.item;
+    if (materialId && balance.status === 'AVAILABLE') {
+      const issuable = balance.quantityOnHand.minus(balance.quantityReserved);
+      free.set(materialId, (free.get(materialId) ?? zero).plus(issuable));
+    }
+    if (warehouseId && balance.warehouseId !== warehouseId) continue;
     const cost = balance.item.material?.unitCost ?? balance.item.product!.standardCost;
     const value = balance.quantityOnHand.times(cost);
     total = total.plus(value);
@@ -30,15 +36,17 @@ export async function inventorySummary(db: Database, warehouseId?: string) {
     available = available.plus(value);
     const issuable = balance.quantityOnHand.minus(balance.quantityReserved);
     unreserved = unreserved.plus(issuable.times(cost));
-    const { materialId } = balance.item;
-    if (materialId) free.set(materialId, (free.get(materialId) ?? zero).plus(issuable));
   }
   const materials = await db.material.findMany({
     where: { isActive: true },
     orderBy: { materialCode: 'asc' },
   });
+  // Worst first, by the share of the minimum on hand, as units differ.
+  const share = (m: (typeof materials)[number]) =>
+    (free.get(m.id) ?? zero).dividedBy(m.minimumStock).toNumber();
   const lowStock = materials
     .filter((m) => (free.get(m.id) ?? zero).lessThan(m.minimumStock))
+    .sort((a, b) => share(a) - share(b))
     .map((m) => ({
       id: m.id,
       materialCode: m.materialCode,

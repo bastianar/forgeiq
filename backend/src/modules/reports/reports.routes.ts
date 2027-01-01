@@ -79,8 +79,8 @@ export function reportsRouter(db: Database, env: Env): Router {
     };
   }
 
-  async function quality(period: Period) {
-    const { passed, failed, byCategory } = await analyse(db, period);
+  async function quality(period: Period, productionLineId?: string) {
+    const { passed, failed, byCategory } = await analyse(db, period, productionLineId);
     const decided = passed.plus(failed);
     const rate = (part: typeof passed) =>
       decided.isZero()
@@ -98,7 +98,7 @@ export function reportsRouter(db: Database, env: Env): Router {
   const load: Record<Section, (q: Query, period: Period) => Promise<object>> = {
     production: (q, period) => production(period, q.productionLineId),
     inventory: (q) => summaries.inventorySummary(db, q.warehouseId),
-    quality: (_q, period) => quality(period),
+    quality: (q, period) => quality(period, q.productionLineId),
     maintenance: (q, period) => summaries.maintenanceSummary(db, period, q.productionLineId),
     procurement: (_q, period) => summaries.procurementSummary(db, period),
     employees: () => summaries.employeeSummary(db),
@@ -179,9 +179,10 @@ export function reportsRouter(db: Database, env: Env): Router {
     validate({ query }),
     async (_req, res) => {
       const period = periodOf(res);
+      const { productionLineId } = input<Query>(res).query;
       sendSuccess(
         res,
-        { period: describePeriod(period), ...(await quality(period)) },
+        { period: describePeriod(period), ...(await quality(period, productionLineId)) },
         'Defect analysis',
       );
     },

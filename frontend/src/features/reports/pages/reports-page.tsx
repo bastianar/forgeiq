@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import axios from 'axios';
 import { useState } from 'react';
 import { DataTable, Pagination } from '@/components/data-display/data-table';
 import { FormError } from '@/components/feedback/form-message';
@@ -27,8 +28,21 @@ const show = (value: string | null, key: string, numeric?: true) => {
     : Number(value).toLocaleString('id-ID');
 };
 
+/** An error body arrives as a Blob too; read it so the server's message shows. */
+async function readError(error: unknown): Promise<never> {
+  if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
+    const text = await error.response.data.text();
+    try {
+      error.response.data = JSON.parse(text);
+    } catch {
+      // Not JSON: keep the generic message.
+    }
+  }
+  throw toApiError(error);
+}
+
 async function download(url: string, params: Record<string, string>) {
-  const response = await http.get<Blob>(url, { params, responseType: 'blob' });
+  const response = await http.get<Blob>(url, { params, responseType: 'blob' }).catch(readError);
   const name = /filename="?([^";]+)/.exec(String(response.headers['content-disposition']))?.[1];
   const link = document.createElement('a');
   link.href = URL.createObjectURL(response.data);
@@ -86,11 +100,8 @@ export function Component() {
         <SelectField
           label="Report"
           value={type}
-          // Columns differ between reports, so the sort does not carry over.
-          onChange={(event) => {
-            filters.reset();
-            filters.setFilter('type', event.target.value);
-          }}
+          // Columns differ between reports, so nothing carries over.
+          onChange={(event) => filters.replace({ type: event.target.value })}
         >
           {types.map((t) => (
             <option key={t.value} value={t.value}>

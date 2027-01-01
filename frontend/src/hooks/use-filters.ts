@@ -22,6 +22,8 @@ export function useFilters() {
     page,
     get: (name: string) => params.get(name) ?? '',
     setFilter,
+    /** Sets the filters in one navigation; two calls in a row would overwrite each other. */
+    replace: (next: Record<string, string>) => setParams(next, { replace: true }),
     reset: () => setParams({}, { replace: true }),
     active: [...params.keys()].some((key) => key !== 'page'),
   };
