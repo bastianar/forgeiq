@@ -8,8 +8,10 @@ const MACHINES = 20;
 const PER_MACHINE = 5;
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** Five orders per machine, two weeks apart, none later than mid-November 2026. */
-const FIRST = Date.parse('2026-09-01T08:00:00+07:00');
+/** Five orders per machine, two weeks apart, across the demo production period. */
+const FIRST = Date.parse('2026-10-26T08:00:00+07:00');
+/** The machines still down stopped after the last demo output. */
+const STOPPED = Date.parse('2026-12-29T08:00:00+07:00');
 
 /** The latest order of each machine shows the states that are still moving. */
 const LATEST: WorkOrderStatus[] = ['IN_PROGRESS', 'IN_PROGRESS', 'APPROVED', 'OPEN', 'CANCELLED'];
@@ -53,7 +55,11 @@ export async function seedMaintenance(db: Database, staffUserId: string) {
         const broken = latest && m === 0;
         const [maintenanceType, title, description] = JOBS[broken ? 3 : n % JOBS.length]!;
         const status = latest ? (LATEST[m] ?? 'COMPLETED') : 'COMPLETED';
-        const start = new Date(FIRST + round * 14 * DAY + (m % 10) * DAY + (m % 4) * HOUR);
+        const start = new Date(
+          status === 'IN_PROGRESS'
+            ? STOPPED
+            : FIRST + round * 14 * DAY + (m % 10) * DAY + (m % 4) * HOUR,
+        );
         const end = new Date(start.getTime() + (1 + (n % 4)) * HOUR);
         const approved = status !== 'OPEN' && status !== 'CANCELLED';
         const started = status === 'IN_PROGRESS' || status === 'COMPLETED';

@@ -13,6 +13,7 @@ import { masterDataRouter } from './modules/master-data/master-data.routes.js';
 import { procurementRouter } from './modules/procurement/procurement.routes.js';
 import { productionRouter } from './modules/production/production.routes.js';
 import { maintenanceRouter } from './modules/maintenance/maintenance.routes.js';
+import { reportsRouter } from './modules/reports/reports.routes.js';
 import { qualityRouter } from './modules/quality/quality.routes.js';
 import { userRouter } from './modules/users/user.routes.js';
 import type { Database } from './shared/db/prisma.js';
@@ -41,8 +42,10 @@ export function createApp({
     cors({
       origin: env.FRONTEND_URL,
       credentials: true,
-      methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       allowedHeaders: ['Authorization', 'Content-Type', 'X-CSRF-Token'],
+      // Downloads carry their file name here.
+      exposedHeaders: ['Content-Disposition'],
     }),
   );
   app.use(express.json({ limit: '100kb' }));
@@ -58,6 +61,7 @@ export function createApp({
   app.use('/api/v1', productionRouter(db, env));
   app.use('/api/v1', qualityRouter(db, env));
   app.use('/api/v1', maintenanceRouter(db, env));
+  app.use('/api/v1', reportsRouter(db, env));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
