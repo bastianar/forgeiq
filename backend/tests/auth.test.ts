@@ -247,5 +247,7 @@ describe('CORS', () => {
     expect(
       (await preflight('https://evil.example')).headers['access-control-allow-origin'],
     ).toBeUndefined();
+    // Browsers refuse any method the preflight does not list.
+    expect((await preflight(ORIGIN)).headers['access-control-allow-methods']).toContain('PUT');
   });
 });

@@ -119,7 +119,15 @@ export async function listDefects(
  * Pass and defect rates of the batches produced in a period, from the final
  * ledger dispositions, so a reinspected unit is counted once (PRD.md).
  */
-export async function analyse(db: Database, period: { from?: Date; to?: Date }) {
+export async function analyse(
+  db: Database,
+  period: { from?: Date; to?: Date },
+  productionLineId?: string,
+) {
+  const line = productionLineId
+    ? Prisma.sql`AND b.production_order_id IN (
+        SELECT id FROM production_orders WHERE production_line_id = ${productionLineId}::uuid)`
+    : Prisma.empty;
   const from = period.from
     ? Prisma.sql`AND b.production_date >= ${period.from}::date`
     : Prisma.empty;
@@ -129,7 +137,7 @@ export async function analyse(db: Database, period: { from?: Date; to?: Date }) 
     FROM inventory_transactions t
     JOIN quality_inspections i ON i.id = t.reference_id
     JOIN production_batches b ON b.id = i.batch_id
-    WHERE t.reference_type = 'QC_INSPECTION' ${from} ${to}
+    WHERE t.reference_type = 'QC_INSPECTION' ${from} ${to} ${line}
     GROUP BY t.to_status`;
   const final = (status: string) =>
     new Decimal(dispositions.find((row) => row.to_status === status)?.quantity ?? 0);
@@ -147,7 +155,7 @@ export async function analyse(db: Database, period: { from?: Date; to?: Date }) 
     JOIN defect_categories c ON c.id = d.defect_category_id
     JOIN quality_inspections i ON i.id = d.quality_inspection_id AND i.status <> 'PENDING'
     JOIN production_batches b ON b.id = i.batch_id
-    WHERE TRUE ${from} ${to}
+    WHERE TRUE ${from} ${to} ${line}
     GROUP BY c.id, c.name, c.severity
     ORDER BY quantity DESC, c.name`;
 

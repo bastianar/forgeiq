@@ -1,4 +1,5 @@
 import {
+  ChartColumn,
   Boxes,
   Factory,
   LayoutDashboard,
@@ -33,6 +34,14 @@ export interface NavSection {
  */
 export const NAVIGATION: NavSection[] = [
   { label: 'Dashboard', icon: LayoutDashboard, to: '/' },
+  {
+    label: 'Reports and analytics',
+    icon: ChartColumn,
+    items: [
+      { label: 'OEE', to: '/analytics/oee', permission: 'analytics.read' },
+      { label: 'Reports', to: '/reports', permission: 'reports.read' },
+    ],
+  },
   {
     label: 'Production',
     icon: Factory,
