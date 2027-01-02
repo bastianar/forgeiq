@@ -65,7 +65,8 @@ describe('stock operations', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Record stock in' }));
     expect(await screen.findByText('1.500,25')).toBeDefined();
     expect(screen.getByText('WH-1 · Main', { selector: 'dd' })).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    // The dialog opens in an effect, a moment after its content is in the page.
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
 
     await waitFor(() => expect(api.count('POST /inventory/stock-in')).toBe(1));
     const sent = api.calls.find((call) => call.key === 'POST /inventory/stock-in')!;
