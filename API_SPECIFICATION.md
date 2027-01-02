@@ -323,7 +323,7 @@ Conversation access is owner-scoped. AI tools are internal backend functions, no
 
 - `GET /ai/conversations` is paginated, latest first. `POST` accepts an optional `title`; without one the first question becomes the title.
 - `GET /ai/conversations/:id` returns the conversation with its latest 100 messages.
-- `POST /ai/conversations/:id/messages` takes `content` (1–2000 characters) and returns both new messages (201). The answer's `sourceMetadata` lists each successful tool call with its domain, period, filters, definition and retrieval time, built by the server. Nothing is stored when the request fails. The last 10 messages are sent as history. One question allows at most 5 model rounds, 8 tool calls and 60 seconds, and one user may ask `AI_RATE_LIMIT` questions per 15 minutes (`RATE_LIMIT_EXCEEDED`).
+- `POST /ai/conversations/:id/messages` takes `content` (1–2000 characters) and returns both new messages (201). The answer's `sourceMetadata` lists each successful tool call with its domain, period, filters, definition and retrieval time, built by the server. Nothing is stored when the request fails. The last 10 messages are sent as history; if the user has lost any tool since an answer in the conversation, no earlier answer is sent to the model (the user can still read what they were shown). `POST /ai/conversations` has its own limit of the same size. One question allows at most 5 model rounds, 8 tool calls and 60 seconds, and one user may ask `AI_RATE_LIMIT` questions per 15 minutes (`RATE_LIMIT_EXCEEDED`).
 - Without `OPENAI_API_KEY` and `OPENAI_MODEL`, or when the provider fails, the response is 503 `AI_SERVICE_UNAVAILABLE`.
 - Deleting removes the messages and their metadata and records an audit entry (module `ai`) without content.
 

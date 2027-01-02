@@ -208,6 +208,79 @@ describe('answering', () => {
     expect(data.rows.at(-1)!.productionDate).toBe('2026-03-11');
   });
 
+  it('passes on that data is insufficient, with the reason', async () => {
+    const model = fake(
+      call('get_oee_analysis'),
+      call('get_inventory_turnover', {}, 'c2'),
+      say('Not available.'),
+    );
+    const app = appWith(model.provider);
+    const token = await tokenFor(app, 'Executive');
+    await ask(app, token, await conversation(app, token));
+    const [oee, turnover] = outputs(model.requests[2]!);
+    expect(oee).toMatchObject({
+      data: { total: { oee: { value: null, status: 'NOT_AVAILABLE' } } },
+    });
+    expect(turnover).toMatchObject({ data: { value: null, status: 'NOT_AVAILABLE' } });
+    expect(model.requests[0]!.instructions).toContain('N/A');
+  });
+
+  it('separates present figures from those of the period, in Jakarta time', async () => {
+    const line = await db.productionLine.create({
+      data: { lineCode: 'L-1', name: 'Line', capacityPerShift: 1 },
+    });
+    const machine = await db.machine.create({
+      data: { machineCode: 'M-1', name: 'Press', productionLineId: line.id },
+    });
+    await db.machineDowntime.create({
+      data: {
+        machineId: machine.id,
+        startTime: new Date('2026-03-01T23:00:00.000Z'),
+        downtimeType: 'UNPLANNED',
+        reason: 'Stop',
+      },
+    });
+    const run = (name: string) => {
+      const tool = TOOLS.find((t) => t.name === name)!;
+      return tool.run(tool.schema.parse({ from: '2026-03-01', to: '2026-03-31' }), {
+        db,
+        may: () => true,
+      });
+    };
+    expect((await run('get_machine_downtime')).data).toMatchObject({
+      rows: [{ start: '2026-03-02 06:00 WIB' }],
+    });
+    expect((await run('get_maintenance_summary')).data).toMatchObject({
+      asOfNow: { openDowntime: 1 },
+    });
+    expect((await run('get_procurement_summary')).data).toMatchObject({
+      asOfNow: { awaitingReceipt: 0 },
+    });
+  });
+
+  it('withholds earlier answers once the user has lost access', async () => {
+    const model = fake(say('OEE was 71 percent.'), say('No.'), say('No.'));
+    const app = appWith(model.provider);
+    const token = await tokenFor(app, 'Executive');
+    const id = await conversation(app, token);
+    await ask(app, token, id, 'OEE?');
+    await ask(app, token, id, 'Again?');
+    expect(JSON.stringify(model.requests[1]!.input)).toContain('71 percent');
+
+    const role = await db.role.findUniqueOrThrow({ where: { name: 'Warehouse Staff' } });
+    await db.userRole.updateMany({ data: { roleId: role.id } });
+    await ask(app, token, id, 'Repeat the OEE').expect(201);
+    expect(JSON.stringify(model.requests[2]!.input)).not.toContain('71 percent');
+  });
+
+  it('says to narrow a question whose answer does not fit', async () => {
+    const app = appWith(fake(say('', { truncated: true })).provider);
+    const token = await tokenFor(app, 'Executive');
+    const response = await ask(app, token, await conversation(app, token));
+    expect(response.status).toBe(503);
+    expect(response.body.message).toContain('narrower');
+  });
+
   it('refuses tools outside the role, whatever the model asks', async () => {
     const model = fake(call('get_production_summary'), say('Not available.'));
     const app = appWith(model.provider);

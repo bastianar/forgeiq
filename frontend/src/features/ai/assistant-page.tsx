@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
+import { Pagination } from '@/components/data-display/data-table';
 import { FormError } from '@/components/feedback/form-message';
 import { EmptyState, ErrorState, LoadingState } from '@/components/feedback/states';
 import { PageHeader } from '@/components/layout/page-header';
@@ -96,9 +97,10 @@ export function Component() {
   const [deleting, setDeleting] = useState(false);
   const open = (id: string | null) => setParams(id ? { id } : {}, { replace: true });
 
+  const [page, setPage] = useState(1);
   const list = useQuery({
-    queryKey: queryKeys.list('ai', 'conversations'),
-    queryFn: () => apiPage<Conversation>({ url: '/ai/conversations', params: { limit: 50 } }),
+    queryKey: queryKeys.list('ai', 'conversations', { page }),
+    queryFn: () => apiPage<Conversation>({ url: '/ai/conversations', params: { page, limit: 20 } }),
   });
   const thread = useQuery({
     queryKey: queryKeys.list('ai', 'thread', { id: selected }),
@@ -114,7 +116,8 @@ export function Component() {
         const created = await apiRequest<Conversation>({
           method: 'POST',
           url: '/ai/conversations',
-          data: {},
+          // Named at once, so a first question that fails leaves a recognisable entry.
+          data: { title: content.slice(0, 60) },
         });
         id = created.id;
         open(id);
@@ -126,8 +129,9 @@ export function Component() {
         timeout: ANSWER_TIMEOUT_MS,
       });
     },
-    // The question stays in the box until it has been answered.
-    onSuccess: () => setDraft(''),
+    // The question stays in the box until answered; anything typed since is kept.
+    onSuccess: (_data, content) =>
+      setDraft((current) => (current.trim() === content ? '' : current)),
     onSettled: () => client.invalidateQueries({ queryKey: queryKeys.all('ai') }),
   });
 
@@ -183,6 +187,9 @@ export function Component() {
                 </li>
               ))}
             </ul>
+          )}
+          {list.data && list.data.meta.totalPages > 1 && (
+            <Pagination meta={list.data.meta} onPage={setPage} />
           )}
         </Card>
 

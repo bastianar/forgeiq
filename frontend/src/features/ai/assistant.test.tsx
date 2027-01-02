@@ -65,6 +65,20 @@ describe('assistant', () => {
     await waitFor(async () => expect((await question()).textContent).toBe(''));
   });
 
+  it('keeps a follow-up typed while the answer was on its way', async () => {
+    fakeApi({
+      ...handlers,
+      'GET /ai/conversations/c1': () => ({ data: { id: 'c1', title: null, messages: [] } }),
+      'POST /ai/conversations/c1/messages': () => ({ status: 201, data: {} }),
+    });
+    renderAt('/assistant?id=c1');
+    await ask('First');
+    const box = (await question()) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: 'Second' } });
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    expect(box.value).toBe('Second');
+  });
+
   it('keeps the question when the service is unavailable', async () => {
     fakeApi({
       ...handlers,

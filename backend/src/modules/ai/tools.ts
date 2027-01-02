@@ -72,6 +72,10 @@ const latest = <T>(points: T[]) => ({
   rows: points.slice(-MAX_POINTS),
 });
 
+/** Jakarta wall-clock time, so the model never has to convert from UTC. */
+const wib = (instant: Date) =>
+  `${new Date(instant.getTime() + 7 * 3_600_000).toISOString().slice(0, 16).replace('T', ' ')} WIB`;
+
 const periodOf = (args: Arguments) => {
   const period = resolvePeriod(args);
   return { period, described: describePeriod(period), ...instants(period) };
@@ -148,12 +152,23 @@ const inventorySummary = current(async ({ db }) => {
 }, USABLE);
 
 const maintenanceSummary = periodic(
-  'Downtime minutes count only the part inside the period',
-  ({ db }, { period }) => summaries.maintenanceSummary(db, period),
+  'Downtime minutes count only the part inside the period. asOfNow figures are the present state, not of the period',
+  async ({ db }, { period }) => {
+    const { machinesByStatus, openDowntime, ...ofPeriod } = await summaries.maintenanceSummary(
+      db,
+      period,
+    );
+    return { ofPeriod, asOfNow: { machinesByStatus, openDowntime } };
+  },
 );
 
-const procurementSummary = periodic(undefined, ({ db }, { period }) =>
-  summaries.procurementSummary(db, period),
+const procurementSummary = periodic(
+  'asOfNow figures count every record as it stands today, whatever its date',
+  async ({ db }, { period }) => {
+    const { requisitionsByStatus, awaitingReceipt, ...ofPeriod } =
+      await summaries.procurementSummary(db, period);
+    return { ofPeriod, asOfNow: { requisitionsByStatus, awaitingReceipt } };
+  },
 );
 
 const defects = (db: Database, { period }: ReturnType<typeof periodOf>) =>
@@ -275,7 +290,7 @@ export const TOOLS: Tool[] = [
       return {
         total,
         rows: found.map((row) => ({
-          at: row.createdAt.toISOString(),
+          at: wib(row.createdAt),
           type: row.transactionType,
           code: row.item.material?.materialCode ?? row.item.product!.sku,
           quantity: text(row.quantity),
@@ -405,7 +420,7 @@ export const TOOLS: Tool[] = [
           passed: text(row.passedQuantity),
           failed: text(row.failedQuantity),
           rework: text(row.reworkQuantity),
-          date: row.inspectionDate.toISOString(),
+          date: wib(row.inspectionDate),
         })),
       };
     }),
@@ -426,7 +441,13 @@ export const TOOLS: Tool[] = [
         orderBy: { machineCode: 'asc' },
         include: { productionLine: { select: { lineCode: true } } },
       });
-      return rows(
+      // Machines needing attention come first, so a cut list never hides them.
+      const rank = ['BREAKDOWN', 'MAINTENANCE'];
+      const order = (status: string) => rank.indexOf(status) + 1 || rank.length + 1;
+      machines.sort((a, b) => order(a.status) - order(b.status));
+      const countsByStatus: Record<string, number> = {};
+      for (const m of machines) countsByStatus[m.status] = (countsByStatus[m.status] ?? 0) + 1;
+      const listed = rows(
         machines.map((m) => ({
           machine: m.machineCode,
           name: m.name,
@@ -435,6 +456,7 @@ export const TOOLS: Tool[] = [
         })),
         { ...args, limit: args.limit ?? MAX_ROWS },
       );
+      return { countsByStatus, ...listed };
     }),
   ),
   maintenance(
@@ -461,8 +483,8 @@ export const TOOLS: Tool[] = [
         rows: found.map((row) => ({
           machine: row.machine.machineCode,
           type: row.downtimeType,
-          start: row.startTime.toISOString(),
-          end: row.endTime?.toISOString() ?? null,
+          start: wib(row.startTime),
+          end: row.endTime ? wib(row.endTime) : null,
           stopsLine: row.isLineStopping,
           reason: row.reason,
         })),
@@ -531,7 +553,7 @@ export const TOOLS: Tool[] = [
           rows: requisitions.map((r) => ({
             number: r.requisitionNumber,
             department: r.department.name,
-            submittedAt: r.submittedAt?.toISOString() ?? null,
+            submittedAt: r.submittedAt ? wib(r.submittedAt) : null,
           })),
         },
         purchaseOrders: {
@@ -548,7 +570,7 @@ export const TOOLS: Tool[] = [
   procurement(
     'get_supplier_performance',
     periodSchema,
-    'Per supplier: orders, value, orders completed, closed short or overdue.',
+    'Per supplier, largest value first: orders, value, completed, closed short or overdue.',
     periodic(
       'Orders dated in the period, drafts and cancelled excluded. Overdue: still awaiting delivery after the expected date',
       async ({ db }, { period }) => {
@@ -560,7 +582,7 @@ export const TOOLS: Tool[] = [
           include: { supplier: { select: { supplierCode: true, name: true } } },
         });
         const today = resolvePeriod({}).to;
-        return [...new Set(orders.map((o) => o.supplier.supplierCode))].sort().map((code) => {
+        const suppliers = [...new Set(orders.map((o) => o.supplier.supplierCode))].map((code) => {
           const own = orders.filter((o) => o.supplier.supplierCode === code);
           return {
             supplier: own[0]!.supplier.name,
@@ -576,6 +598,8 @@ export const TOOLS: Tool[] = [
             ).length,
           };
         });
+        suppliers.sort((a, b) => Number(b.valueIdr) - Number(a.valueIdr));
+        return rows(suppliers, { limit: MAX_ROWS });
       },
     ),
   ),
@@ -610,7 +634,7 @@ export const TOOLS: Tool[] = [
           supplier: row.purchaseOrder.supplier.name,
           warehouse: row.warehouse.warehouseCode,
           status: row.status,
-          receivedAt: row.receivedAt?.toISOString() ?? null,
+          receivedAt: row.receivedAt ? wib(row.receivedAt) : null,
         })),
       };
     }),
@@ -670,7 +694,8 @@ export const TOOLS: Tool[] = [
       return {
         data,
         period: describePeriod(resolvePeriod(args)),
-        definition: 'Inventory figures are current stock; the period does not apply to them',
+        definition:
+          'Inventory figures and every asOfNow figure are the present state; the period does not apply to them',
       };
     },
   ),

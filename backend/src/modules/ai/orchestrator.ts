@@ -142,7 +142,14 @@ export async function answer(
     tokens += reply.tokens;
     if (reply.toolCalls.length === 0) {
       const text = reply.text.trim();
-      if (!text) break;
+      if (!text) {
+        if (reply.truncated) {
+          throw unavailableError(
+            'The answer was longer than the limit. Ask a narrower question, such as one domain or a shorter period.',
+          );
+        }
+        break;
+      }
       return {
         text: reply.truncated ? `${text}\n\n(The answer was cut off at the length limit.)` : text,
         sources,

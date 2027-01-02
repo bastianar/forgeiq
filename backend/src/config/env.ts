@@ -29,7 +29,7 @@ const envSchema = z
     /** Without a key and a model the assistant answers AI_SERVICE_UNAVAILABLE. */
     OPENAI_API_KEY: optionalText,
     OPENAI_MODEL: optionalText,
-    AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(100).max(8000).default(2000),
+    AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(100).max(16000).default(4000),
     /** Questions one user may ask per 15 minutes. */
     AI_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(30),
   })

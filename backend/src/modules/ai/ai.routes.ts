@@ -42,6 +42,7 @@ export function aiRouter(db: Database, env: Env, provider: AiProvider | undefine
   const router = Router();
   const guard = [authenticate(db, env.JWT_ACCESS_SECRET), requirePermission('ai.chat')];
   const perUser = createRateLimit(env.AI_RATE_LIMIT, { key: (res) => currentUser(res).id });
+  const perUserCreate = createRateLimit(env.AI_RATE_LIMIT, { key: (res) => currentUser(res).id });
   const input = (res: Response) => validatedInput<Input>(res);
 
   /** Someone else's conversation is indistinguishable from a missing one. */
@@ -70,14 +71,20 @@ export function aiRouter(db: Database, env: Env, provider: AiProvider | undefine
     sendPage(res, data, { page, limit, totalRecords }, 'Conversations');
   });
 
-  router.post('/conversations', ...guard, validate({ body: createBody }), async (_req, res) => {
-    const { title } = input(res).body;
-    const created = await db.aiConversation.create({
-      data: { userId: currentUser(res).id, title: title ?? null },
-      select: summary,
-    });
-    sendSuccess(res, created, 'Conversation created', 201);
-  });
+  router.post(
+    '/conversations',
+    ...guard,
+    perUserCreate,
+    validate({ body: createBody }),
+    async (_req, res) => {
+      const { title } = input(res).body;
+      const created = await db.aiConversation.create({
+        data: { userId: currentUser(res).id, title: title ?? null },
+        select: summary,
+      });
+      sendSuccess(res, created, 'Conversation created', 201);
+    },
+  );
 
   router.get('/conversations/:id', ...guard, validate({ params: idParams }), async (_req, res) => {
     const conversation = await owned(res);
@@ -100,6 +107,17 @@ export function aiRouter(db: Database, env: Env, provider: AiProvider | undefine
       if (!provider) throw unavailableError('The AI assistant is not configured on this server.');
       const { content } = input(res).body;
       const askedAt = new Date();
+      const tools = toolsFor(currentUser(res));
+      // Earlier answers may quote data the user has since lost access to.
+      const past = await db.aiMessage.findMany({
+        where: { conversationId: conversation.id, role: 'ASSISTANT' },
+        select: { toolMetadata: true },
+      });
+      const names = new Set(tools.map((tool) => tool.name));
+      const narrowed = past.some((message) => {
+        const { access } = (message.toolMetadata ?? {}) as { access?: string[] };
+        return !access || access.some((name) => !names.has(name));
+      });
       const history = await db.aiMessage.findMany({
         where: { conversationId: conversation.id },
         select: { role: true, content: true },
@@ -111,10 +129,14 @@ export function aiRouter(db: Database, env: Env, provider: AiProvider | undefine
         provider,
         {
           content,
-          tools: toolsFor(currentUser(res)),
-          history: history
-            .reverse()
-            .map((m) => ({ role: m.role === 'USER' ? 'user' : 'assistant', content: m.content })),
+          tools,
+          history: history.reverse().map((m) => ({
+            role: m.role === 'USER' ? 'user' : 'assistant',
+            content:
+              narrowed && m.role === 'ASSISTANT'
+                ? '(Withheld: your access has changed since this answer.)'
+                : m.content,
+          })),
         },
         AbortSignal.timeout(DEADLINE_MS),
       );
@@ -136,7 +158,7 @@ export function aiRouter(db: Database, env: Env, provider: AiProvider | undefine
             conversationId: conversation.id,
             role: 'ASSISTANT',
             content: result.text,
-            toolMetadata: result.toolCalls,
+            toolMetadata: { calls: result.toolCalls, access: [...names] },
             sourceMetadata: result.sources as object[],
             tokenUsage: result.tokens,
           },

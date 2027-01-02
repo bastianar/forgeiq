@@ -44,7 +44,7 @@ interface Options {
   fetch?: typeof fetch;
   retryDelayMs?: number;
   /** Receives safe diagnostics only: never content or the key. */
-  onError?: (details: { status?: number; attempt: number }) => void;
+  onError?: (details: { status?: number; attempt: number; type?: string; code?: string }) => void;
 }
 
 interface OutputItem {
@@ -87,13 +87,30 @@ export function openAiProvider(options: Options): AiProvider {
         if (error instanceof AppError) throw error;
         response = undefined;
       }
-      options.onError?.({ ...(response && { status: response.status }), attempt });
+      options.onError?.({
+        ...(response && { status: response.status, ...(await errorKind(response)) }),
+        attempt,
+      });
       const retry = !response || response.ok || RETRYABLE.has(response.status);
       if (!retry || signal.aborted || attempt === 3) break;
       await new Promise((resolve) => setTimeout(resolve, delay * attempt));
     }
     throw unavailableError();
   };
+}
+
+/** OpenAI's error type and code. The message is left out: it can quote the request. */
+async function errorKind(response: Response) {
+  if (response.ok) return {};
+  try {
+    const { error } = (await response.json()) as { error?: { type?: string; code?: string } };
+    return {
+      ...(error?.type && { type: error.type }),
+      ...(error?.code && { code: error.code }),
+    };
+  } catch {
+    return {};
+  }
 }
 
 function readReply(json: unknown): ModelReply {
