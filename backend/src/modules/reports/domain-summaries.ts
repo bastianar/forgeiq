@@ -11,7 +11,11 @@ const counts = <T extends string>(rows: { status: T; _count: number }[]) =>
   Object.fromEntries(rows.map((row) => [row.status, row._count]));
 
 /** Stock as it is now; the period does not apply to it. */
-export async function inventorySummary(db: Database, warehouseId?: string) {
+export async function inventorySummary(
+  db: Database,
+  warehouseId?: string,
+  list: { search?: string | undefined; limit?: number | undefined } = {},
+) {
   // Minimum stock is company-wide, so low stock ignores the warehouse filter.
   const balances = await db.inventoryBalance.findMany({
     include: { item: { include: { material: true, product: true } } },
@@ -55,6 +59,10 @@ export async function inventorySummary(db: Database, warehouseId?: string) {
       available: (free.get(m.id) ?? zero).toString(),
       minimumStock: m.minimumStock.toString(),
     }));
+  const needle = list.search?.toLowerCase();
+  const listed = needle
+    ? lowStock.filter((m) => `${m.materialCode} ${m.name}`.toLowerCase().includes(needle))
+    : lowStock;
   return {
     currency: 'IDR',
     inventoryValue: money(total),
@@ -62,7 +70,8 @@ export async function inventorySummary(db: Database, warehouseId?: string) {
     unreservedValue: money(unreserved),
     valueByStatus: [...byStatus].map(([status, value]) => ({ status, value: money(value) })),
     lowStockCount: lowStock.length,
-    lowStock: lowStock.slice(0, 10),
+    lowStock: listed.slice(0, list.limit ?? 10),
+    lowStockMatches: listed.length,
     turnover: turnover(),
   };
 }

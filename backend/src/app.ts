@@ -5,6 +5,8 @@ import type { Logger } from 'pino';
 import type { Env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { requestLogger } from './middleware/request-logger.js';
+import { aiRouter } from './modules/ai/ai.routes.js';
+import { openAiProvider, type AiProvider } from './modules/ai/provider.js';
 import { auditRouter } from './modules/audit/audit.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
@@ -23,12 +25,28 @@ export interface AppDependencies {
   env: Env;
   db: Database;
   logger?: Logger;
+  /** Replaces OpenAI, for tests. */
+  aiProvider?: AiProvider;
+}
+
+/** OpenAI when both the key and the model are set, otherwise no assistant. */
+function defaultAiProvider(env: Env, logger: Logger): AiProvider | undefined {
+  const { OPENAI_API_KEY: apiKey, OPENAI_MODEL: model } = env;
+  if (!apiKey || !model) return undefined;
+  return openAiProvider({
+    apiKey,
+    model,
+    maxOutputTokens: env.AI_MAX_OUTPUT_TOKENS,
+    attemptTimeoutMs: 30_000,
+    onError: (details) => logger.warn(details, 'AI provider request failed'),
+  });
 }
 
 export function createApp({
   env,
   db,
   logger = createLogger(env.NODE_ENV),
+  aiProvider = defaultAiProvider(env, logger),
 }: AppDependencies): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -51,6 +69,7 @@ export function createApp({
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 
+  app.use('/api/v1/ai', aiRouter(db, env, aiProvider));
   app.use('/api/v1/health', healthRouter(db));
   app.use('/api/v1/auth', authRouter(db, env));
   app.use('/api/v1/audit-logs', auditRouter(db, env));

@@ -60,7 +60,7 @@ Extra checks: `npm run prisma:validate` and `npm run db:check-drift` in `backend
 The package contains exactly these 14 Markdown files. When extracted for the project, keep them at the repository root as shown in `DEVELOPMENT_RULES.md`.
 
 ## Important project constraints
-- The repository contains the documentation and the application code. Phases 0 (tooling), 1 (application shell), 2 (authentication, roles, user administration, audit log), 3 (master data and organization), 4 (inventory ledger), 5 (procurement and goods receipt), 6 (production planning and execution), 7 (quality control and finished-goods disposition), 8 (maintenance and downtime) and 9 (dashboards, KPIs, reports and analytics) are implemented; the AI assistant does not exist yet.
+- The repository contains the documentation and the application code. Phases 0 (tooling), 1 (application shell), 2 (authentication, roles, user administration, audit log), 3 (master data and organization), 4 (inventory ledger), 5 (procurement and goods receipt), 6 (production planning and execution), 7 (quality control and finished-goods disposition), 8 (maintenance and downtime), 9 (dashboards, KPIs, reports and analytics) and 10 (read-only AI assistant) are implemented. The assistant answers only when `OPENAI_API_KEY` and `OPENAI_MODEL` are set in `backend/.env`; it has been tested with a stand-in provider, not against OpenAI.
 - Synthetic data is used for the portfolio demonstration.
 - Backend business rules and RBAC are authoritative.
 - Inventory movements use a ledger and transactional balance updates.

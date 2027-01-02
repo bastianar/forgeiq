@@ -1,4 +1,5 @@
 import {
+  Bot,
   ChartColumn,
   Boxes,
   Factory,
@@ -25,6 +26,7 @@ export interface NavSection {
   icon: LucideIcon;
   /** A section is either a single link (`to`) or a group of links (`items`). */
   to?: string;
+  permission?: string;
   items?: NavItem[];
 }
 
@@ -34,6 +36,7 @@ export interface NavSection {
  */
 export const NAVIGATION: NavSection[] = [
   { label: 'Dashboard', icon: LayoutDashboard, to: '/' },
+  { label: 'AI Assistant', icon: Bot, to: '/assistant', permission: 'ai.chat' },
   {
     label: 'Reports and analytics',
     icon: ChartColumn,
@@ -125,7 +128,9 @@ export const NAVIGATION: NavSection[] = [
 
 export function visibleNavigation(permissions: string[]): NavSection[] {
   return NAVIGATION.flatMap((section) => {
-    if (!section.items) return [section];
+    if (!section.items) {
+      return !section.permission || permissions.includes(section.permission) ? [section] : [];
+    }
     const items = section.items.filter(
       (item) =>
         !item.permission || [item.permission].flat().some((key) => permissions.includes(key)),

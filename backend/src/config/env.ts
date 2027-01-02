@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+const optionalText = z
+  .string()
+  .optional()
+  .transform((value) => value?.trim() || undefined);
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -21,6 +26,12 @@ const envSchema = z
     COOKIE_SAMESITE: z.enum(['lax', 'none']).default('lax'),
     /** Number of reverse proxies in front of the app, for client IP detection. */
     TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+    /** Without a key and a model the assistant answers AI_SERVICE_UNAVAILABLE. */
+    OPENAI_API_KEY: optionalText,
+    OPENAI_MODEL: optionalText,
+    AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(100).max(16000).default(4000),
+    /** Questions one user may ask per 15 minutes. */
+    AI_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(30),
   })
   .refine((env) => env.JWT_ACCESS_SECRET !== env.JWT_REFRESH_SECRET, {
     path: ['JWT_REFRESH_SECRET'],
