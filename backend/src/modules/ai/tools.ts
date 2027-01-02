@@ -233,9 +233,9 @@ export const TOOLS: Tool[] = [
     'get_low_stock_materials',
     currentSchema,
     'Materials whose usable stock is below the minimum, worst first.',
-    current(async ({ db }) => {
-      const { lowStockCount, lowStock } = await summaries.inventorySummary(db);
-      return { total: lowStockCount, rows: lowStock };
+    current(async ({ db }, args) => {
+      const { lowStockMatches, lowStock } = await summaries.inventorySummary(db, undefined, args);
+      return { total: lowStockMatches, rows: lowStock };
     }, USABLE),
   ),
   inventory(

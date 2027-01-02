@@ -220,7 +220,10 @@ export function Component() {
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey) submit(event);
+                // Enter that only confirms an input method's word must not send.
+                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  submit(event);
+                }
               }}
               hint="Enter sends, Shift+Enter starts a new line."
             />
