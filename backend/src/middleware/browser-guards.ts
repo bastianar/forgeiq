@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import type { RequestHandler } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { AppError } from '../shared/errors/app-error.js';
 
@@ -39,9 +39,14 @@ export const requireCsrfToken: RequestHandler = (req, _res, next) => {
   next();
 };
 
-/** In-memory limiter per client IP; sufficient for a single backend instance. */
-export function createRateLimit(limit: number, options: { countSuccess?: boolean } = {}) {
+/** In-memory limiter, per client IP unless keyed; sufficient for a single backend instance. */
+export function createRateLimit(
+  limit: number,
+  options: { countSuccess?: boolean; key?: (res: Response) => string } = {},
+) {
+  const { key } = options;
   return rateLimit({
+    ...(key && { keyGenerator: (_req: Request, res: Response) => key(res) }),
     windowMs: 15 * 60 * 1000,
     limit,
     standardHeaders: 'draft-8',

@@ -34,7 +34,7 @@ export async function resetDatabase(): Promise<void> {
     material_consumptions, production_results, production_batches,
     production_order_schedule_allocations, production_orders, production_schedule_exclusions,
     production_line_schedules, corrective_actions, defect_records, quality_inspections, machine_downtime,
-    machine_readiness_verifications, maintenance_work_orders`;
+    machine_readiness_verifications, maintenance_work_orders, ai_messages, ai_conversations`;
   await seedIdentity(db);
 }
 

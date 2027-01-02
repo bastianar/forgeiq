@@ -11,6 +11,7 @@ export const AUDIT_MODULES = [
   'maintenance',
   'quality',
   'procurement',
+  'ai',
 ] as const;
 
 export type AuditModule = (typeof AUDIT_MODULES)[number];

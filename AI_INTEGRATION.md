@@ -121,6 +121,11 @@ A tool is usable only if the user has `ai.chat`, the tool is on the allowlist of
 
 Cross-domain results include only domains allowed by both the allowlist and permissions. `get_inventory_turnover` returns N/A with its reason in v1.
 
+Tool access notes:
+- Data permissions follow the tool's domain (`production.read`, `inventory.read`, `quality.read`, `maintenance.read`, `procurement.read`). `get_oee_analysis` also requires `analytics.read` and reads production, maintenance and quality; `get_operational_summary` requires `analytics.read`; the four report tools require only their domain permission.
+- No tool reads employee records or supplier contact details.
+- The provider is the OpenAI Responses API with `store: false`.
+
 ## 6. Prompt and Grounding Rules
 System instructions must establish that the assistant:
 - Is ForgeIQ's manufacturing data assistant.
