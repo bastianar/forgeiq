@@ -344,6 +344,13 @@ export const routes: RouteObject[] = [
                   lazy: () => import('@/features/reports/pages/oee-page'),
                 },
               ]),
+              guarded('ai.chat', [
+                {
+                  path: 'assistant',
+                  handle: { crumb: 'AI Assistant' },
+                  lazy: () => import('@/features/ai/assistant-page'),
+                },
+              ]),
               guarded('reports.read', [
                 {
                   path: 'reports',
