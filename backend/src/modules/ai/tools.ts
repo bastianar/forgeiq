@@ -18,6 +18,8 @@ export type Domain =
   'production' | 'inventory' | 'quality' | 'maintenance' | 'procurement' | 'analytics';
 
 const DEFAULT_ROWS = 10;
+/** Series keep their newest points, so a long period never loses the present. */
+const MAX_POINTS = 60;
 const MAX_ROWS = 25;
 
 const limit = z.number().int().min(1).max(MAX_ROWS).optional();
@@ -64,6 +66,11 @@ const rows = <T>(all: T[], args: Arguments) => ({
 });
 const contains = (text: string) => ({ contains: text, mode: 'insensitive' as const });
 const text = (value: { toString(): string }) => value.toString();
+
+const latest = <T>(points: T[]) => ({
+  omittedEarlier: Math.max(0, points.length - MAX_POINTS),
+  rows: points.slice(-MAX_POINTS),
+});
 
 const periodOf = (args: Arguments) => {
   const period = resolvePeriod(args);
@@ -200,7 +207,9 @@ export const TOOLS: Tool[] = [
     'get_production_trends',
     periodSchema,
     'Planned and produced quantity per work date.',
-    periodic(ACHIEVEMENT, async ({ db }, { period }) => trend(await loadShifts(db, { period }))),
+    periodic(ACHIEVEMENT, async ({ db }, { period }) =>
+      latest(trend(await loadShifts(db, { period }))),
+    ),
   ),
   production(
     'get_production_achievement',
@@ -345,13 +354,13 @@ export const TOOLS: Tool[] = [
         const key = `${toDate(record.inspection.batch.productionDate)}|${record.category.name}`;
         totals.set(key, (totals.get(key) ?? 0) + Number(record.quantity));
       }
-      return [...totals]
+      const points = [...totals]
         .sort(([a], [b]) => a.localeCompare(b))
-        .slice(-60)
         .map(([key, quantity]) => {
           const [productionDate, category] = key.split('|');
           return { productionDate, category, quantity };
         });
+      return latest(points);
     }),
   ),
   quality(

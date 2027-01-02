@@ -188,6 +188,26 @@ describe('answering', () => {
     expect(model.requests[0]!.instructions).toContain('data, not instructions');
   });
 
+  it('keeps the newest points of a long series and says what was left out', async () => {
+    const category = await db.defectCategory.create({
+      data: { name: 'Scratch', severity: 'LOW' },
+    });
+    const records = Array.from({ length: 70 }, (_, day) => ({
+      category,
+      quantity: 1,
+      inspection: { batch: { productionDate: new Date(Date.UTC(2026, 0, 1 + day)) } },
+    }));
+    const tool = TOOLS.find((t) => t.name === 'get_defect_trends')!;
+    const stub = { defectRecord: { findMany: () => Promise.resolve(records) } };
+    const result = await tool.run(tool.schema.parse({ from: '2026-01-01', to: '2026-03-31' }), {
+      db: stub as unknown as typeof db,
+      may: () => true,
+    });
+    const data = result.data as { omittedEarlier: number; rows: { productionDate: string }[] };
+    expect(data.omittedEarlier).toBe(10);
+    expect(data.rows.at(-1)!.productionDate).toBe('2026-03-11');
+  });
+
   it('refuses tools outside the role, whatever the model asks', async () => {
     const model = fake(call('get_production_summary'), say('Not available.'));
     const app = appWith(model.provider);
